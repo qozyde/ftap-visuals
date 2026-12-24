@@ -18,7 +18,7 @@ local MENU_KEY = Enum.KeyCode.RightShift
 local CURSOR_KEY = Enum.KeyCode.V
 local CAMERA_KEY = Enum.KeyCode.Three
 local TELEPORT_KEY = Enum.KeyCode.Z
-local RESET_KEY = Enum.KeyCode.R
+local RESET_KEY = Enum.KeyCode.T
 local ESP_KEY = Enum.KeyCode.Unknown
 local CROSSHAIR_KEY = Enum.KeyCode.Unknown
 local FULLBRIGHT_KEY = Enum.KeyCode.Unknown
@@ -1526,8 +1526,9 @@ local function resetCharacter()
     if hum and hum.Health > 0 then hum.Health = 0 end
 end
 
-addModule({
-    name = "Ресет", desc = "Быстрый респавн (R)", category = "Player",
+local resetMod
+resetMod = addModule({
+    name = "Ресет", desc = "Быстрый респавн (T)", category = "Player",
     customClick = resetCharacter
 })
 
@@ -1565,7 +1566,10 @@ end)
 registerBind("Телепорт", function() return TELEPORT_KEY end, function(k) TELEPORT_KEY = k end, function()
     tpMod.setDesc(string.format("Клавиша %s  •  %.2fs", TELEPORT_KEY.Name, TELEPORT_DURATION)); updateFooter()
 end)
-registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, updateFooter)
+registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, function()
+    resetMod.setDesc("Быстрый респавн (" .. RESET_KEY.Name .. ")")
+    updateFooter()
+end)
 registerBind("ESP", function() return ESP_KEY end, function(k) ESP_KEY = k end)
 registerBind("Прицел", function() return CROSSHAIR_KEY end, function(k) CROSSHAIR_KEY = k end)
 registerBind("Fullbright", function() return FULLBRIGHT_KEY end, function(k) FULLBRIGHT_KEY = k end)
