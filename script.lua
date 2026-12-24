@@ -1299,6 +1299,17 @@ local function addModule(opts)
         gear.Parent = card
         gear.Activated:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         card.MouseButton2Click:Connect(function() openSettingsFor(opts.name, opts.settings) end)
+        connect(UIS.InputBegan, function(input, processed)
+            if processed or input.UserInputType ~= Enum.UserInputType.MouseButton3 then return end
+            if not holder.Visible or not card.Visible then return end
+            local pos = input.Position
+            local topLeft = card.AbsolutePosition
+            local size = card.AbsoluteSize
+            if pos.X >= topLeft.X and pos.X <= topLeft.X + size.X
+                and pos.Y >= topLeft.Y and pos.Y <= topLeft.Y + size.Y then
+                openSettingsFor(opts.name, opts.settings)
+            end
+        end)
     end
 
     card.Activated:Connect(function()
