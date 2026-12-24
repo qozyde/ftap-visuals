@@ -1204,7 +1204,7 @@ local categorySubs = {
 local activeCategory = "Visual"
 local navButtons, modules = {}, {}
 
-local refreshConfigList -- forward declaration
+local refreshConfigList
 
 local function refreshModules()
     local q = searchBox.Text:lower()
@@ -1255,7 +1255,7 @@ end
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(refreshModules)
 
--- COMPACT CHECKBOX ROW MODULE (LIKE SCREENSHOT)
+-- COMPACT CHECKBOX ROW MODULE
 local function addModule(opts)
     local enabled = opts.defaultEnabled or false
     local card = Instance.new("TextButton")
@@ -1430,16 +1430,13 @@ local function unloadScript()
 end
 
 addModule({ name = "Размытие фона", category = "Settings", onToggle = function(on) MENU_BLUR_ENABLED = on; menuBlur.Enabled = on and holder.Visible; menuBlur.Size = (on and holder.Visible) and 10 or 0 end })
-local transMod
-transMod = addModule({ name = "Прозрачность меню", category = "Settings", settings = function(parent)
+addModule({ name = "Прозрачность меню", category = "Settings", settings = function(parent)
     addSettingSlider(parent, "Alpha", 0, 0.5, MENU_TRANSPARENCY, 0.05, function(v) MENU_TRANSPARENCY = v; holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = v, v, v end); return 28
 end })
-local scaleMod
-scaleMod = addModule({ name = "Масштаб GUI", category = "Settings", settings = function(parent)
+addModule({ name = "Масштаб GUI", category = "Settings", settings = function(parent)
     addSettingSlider(parent, "Scale", 0.7, 1.3, UI_SCALE_MULT, 0.05, function(v) UI_SCALE_MULT = v end); return 28
 end })
-local hudPosMod
-hudPosMod = addModule({ name = "Позиция HUD", category = "Settings", settings = function(parent)
+addModule({ name = "Позиция HUD", category = "Settings", settings = function(parent)
     addSettingModeList(parent, hudPosNames, hudPosId, function(id) setHudPosition(id) end); return (#hudPosNames + 1) * 26
 end })
 addModule({ name = "Сбросить всё", category = "Settings", customClick = resetAllFeatures })
@@ -1666,15 +1663,35 @@ connect(UIS.InputBegan, function(input, processed)
         local root = character:FindFirstChild("HumanoidRootPart")
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         if not root or not humanoid or humanoid.Health <= 0 then return end
+
         teleporting = true
         local target = mouse.Hit.Position + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
         local rotation = root.CFrame.Rotation
-        local wasAnchored = root.Anchored
-        root.Anchored = true
-        local tw = TweenService:Create(root, TweenInfo.new(TELEPORT_DURATION, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {CFrame = CFrame.new(target) * rotation})
-        tw:Play(); tw.Completed:Wait()
-        if root.Parent then root.Anchored = wasAnchored; root.AssemblyLinearVelocity = Vector3.zero end
-        teleporting = false
+
+        local tw = TweenService:Create(
+            root,
+            TweenInfo.new(TELEPORT_DURATION, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+            { CFrame = CFrame.new(target) * rotation }
+        )
+
+        local velConn
+        velConn = RunService.Heartbeat:Connect(function()
+            if root and root.Parent then
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
+        end)
+
+        tw:Play()
+        task.delay(TELEPORT_DURATION + 0.05, function()
+            if velConn then velConn:Disconnect() end
+            if root and root.Parent then
+                root.Anchored = false
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
+            teleporting = false
+        end)
     end
 end)
 
