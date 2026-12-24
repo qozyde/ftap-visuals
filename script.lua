@@ -219,12 +219,12 @@ connect(RunService.RenderStepped, function(dt)
 end)
 
 -- ============================================================
--- HUD: CROSSHAIR (TRUE CENTER)
+-- HUD: ADVANCED CROSSHAIR (TRUE CENTER)
 -- ============================================================
 local crosshair = Instance.new("Frame")
 crosshair.Name = "Crosshair"
 crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
-crosshair.Size = UDim2.fromOffset(2, 2)
+crosshair.Size = UDim2.fromOffset(120, 120)
 crosshair.Position = UDim2.fromScale(0.5, 0.5)
 crosshair.BackgroundTransparency = 1
 crosshair.Visible = false
@@ -235,40 +235,115 @@ local chColorId = 0
 local chSize = 8
 local chGap = 3
 local chThick = 2
+local chAlpha = 0
+local chOutline = true
+local chDotEnabled = true
+local chDotSize = 2
+local chRingEnabled = false
+local chRingSize = 26
+local chDynamic = false
+local chDynamicOffset = 0
+local chPresetId = 1
 
 local chParts = {}
+local chPartStrokes = {}
 for i = 1, 4 do
     local p = Instance.new("Frame")
     p.BorderSizePixel = 0
     p.BackgroundColor3 = chColor
     p.Parent = crosshair
+    local ps = stroke(p, Color3.fromRGB(0, 0, 0), 1, 0.25)
     chParts[i] = p
+    chPartStrokes[i] = ps
 end
+
 local chDot = Instance.new("Frame")
 chDot.AnchorPoint = Vector2.new(0.5, 0.5)
-chDot.Size = UDim2.fromOffset(2, 2)
+chDot.Size = UDim2.fromOffset(chDotSize, chDotSize)
 chDot.Position = UDim2.fromScale(0.5, 0.5)
 chDot.BackgroundColor3 = chColor
 chDot.BorderSizePixel = 0
 chDot.Parent = crosshair
+round(chDot, 99)
+local chDotStroke = stroke(chDot, Color3.fromRGB(0, 0, 0), 1, 0.25)
+
+local chRing = Instance.new("Frame")
+chRing.AnchorPoint = Vector2.new(0.5, 0.5)
+chRing.Position = UDim2.fromScale(0.5, 0.5)
+chRing.Size = UDim2.fromOffset(chRingSize, chRingSize)
+chRing.BackgroundTransparency = 1
+chRing.Visible = false
+chRing.Parent = crosshair
+round(chRing, 999)
+local chRingStroke = Instance.new("UIStroke")
+chRingStroke.Color = chColor
+chRingStroke.Thickness = 1.6
+chRingStroke.Transparency = 0
+chRingStroke.Parent = chRing
 
 local function updateCrosshair()
-    for _, p in ipairs(chParts) do p.BackgroundColor3 = chColor end
-    chDot.BackgroundColor3 = chColor
+    local gap = chGap + (chDynamic and chDynamicOffset or 0)
+    local showLines = chSize > 0
+    for i, p in ipairs(chParts) do
+        p.Visible = showLines
+        p.BackgroundColor3 = chColor
+        p.BackgroundTransparency = chAlpha
+        local ps = chPartStrokes[i]
+        ps.Enabled = chOutline and showLines
+        ps.Transparency = math.clamp(chAlpha + 0.25, 0, 1)
+    end
+
     chParts[1].AnchorPoint = Vector2.new(0.5, 1)
     chParts[1].Size = UDim2.fromOffset(chThick, chSize)
-    chParts[1].Position = UDim2.new(0.5, 0, 0.5, -chGap)
+    chParts[1].Position = UDim2.new(0.5, 0, 0.5, -gap)
+
     chParts[2].AnchorPoint = Vector2.new(0.5, 0)
     chParts[2].Size = UDim2.fromOffset(chThick, chSize)
-    chParts[2].Position = UDim2.new(0.5, 0, 0.5, chGap)
+    chParts[2].Position = UDim2.new(0.5, 0, 0.5, gap)
+
     chParts[3].AnchorPoint = Vector2.new(1, 0.5)
     chParts[3].Size = UDim2.fromOffset(chSize, chThick)
-    chParts[3].Position = UDim2.new(0.5, -chGap, 0.5, 0)
+    chParts[3].Position = UDim2.new(0.5, -gap, 0.5, 0)
+
     chParts[4].AnchorPoint = Vector2.new(0, 0.5)
     chParts[4].Size = UDim2.fromOffset(chSize, chThick)
-    chParts[4].Position = UDim2.new(0.5, chGap, 0.5, 0)
+    chParts[4].Position = UDim2.new(0.5, gap, 0.5, 0)
+
+    chDot.Visible = chDotEnabled
+    chDot.Size = UDim2.fromOffset(chDotSize, chDotSize)
+    chDot.BackgroundColor3 = chColor
+    chDot.BackgroundTransparency = chAlpha
+    chDotStroke.Enabled = chOutline and chDotEnabled
+    chDotStroke.Transparency = math.clamp(chAlpha + 0.25, 0, 1)
+
+    local ringDiam = chRingSize + (chDynamic and chDynamicOffset * 2 or 0)
+    chRing.Visible = chRingEnabled
+    chRing.Size = UDim2.fromOffset(ringDiam, ringDiam)
+    chRingStroke.Color = chColor
+    chRingStroke.Thickness = math.clamp(chThick * 0.85, 1, 3)
+    chRingStroke.Transparency = chAlpha
 end
 updateCrosshair()
+
+connect(RunService.RenderStepped, function(dt)
+    if not crosshair.Visible then return end
+    local targetOffset = 0
+    if chDynamic then
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            local speed = hum.MoveDirection.Magnitude * (hum.WalkSpeed / 16)
+            targetOffset = math.clamp(speed * 7, 0, 14)
+            if hum.FloorMaterial == Enum.Material.Air then
+                targetOffset += 5
+            end
+        end
+    end
+    if math.abs(chDynamicOffset - targetOffset) > 0.05 then
+        chDynamicOffset += (targetOffset - chDynamicOffset) * math.min(1, dt * 14)
+        updateCrosshair()
+    end
+end)
 
 -- ============================================================
 -- MAIN WINDOW (CELESTIAL STYLE)
@@ -1208,9 +1283,9 @@ end)
 -- ============================================================
 -- MODULE & CATEGORY SYSTEM
 -- ============================================================
-local categories = {"Visual", "World", "Player", "Binds", "Themes", "Settings"}
+local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Settings"}
 local categoryIcons = {
-    Visual = "◈", World = "◎", Player = "◉",
+    Visual = "◈", Crosshair = "⊕", World = "◎", Player = "◉",
     Binds = "⌨", Themes = "✦", Settings = "⚙"
 }
 local activeCategory = "Visual"
@@ -1429,21 +1504,6 @@ palletMod = addModule({
     end
 })
 
-local chMod
-chMod = addModule({
-    name = "Прицел", desc = "Размер: 8  •  Белый", category = "Visual",
-    onToggle = function(on) crosshair.Visible = on end,
-    settings = function(parent)
-        addSettingSlider(parent, "Размер прицела", 4, 24, chSize, 1, function(v)
-            chSize = v; updateCrosshair(); chMod.setDesc("Размер: " .. chSize .. "  •  " .. COLOR_NAMES[chColorId])
-        end)
-        addSettingModeList(parent, COLOR_NAMES, chColorId, function(id)
-            chColorId = id; chColor = COLOR_VALUES[id]; updateCrosshair(); chMod.setDesc("Размер: " .. chSize .. "  •  " .. COLOR_NAMES[chColorId])
-        end)
-        return 60 + (#COLOR_NAMES + 1) * 36
-    end
-})
-
 local espMod
 espMod = addModule({
     name = "ESP", desc = "Обводка: Фиол.", category = "Visual",
@@ -1482,6 +1542,126 @@ local camMod = addModule({
     onToggle = function(on) if on ~= thirdPerson then switchCamera() end end
 })
 switchCameraCallback = function(isThird) camMod.setState(isThird, true) end
+
+-- ============================================================
+-- CROSSHAIR TAB
+-- ============================================================
+local chToggleMod
+local chPresetMods = {}
+
+local chPresets = {
+    { id = 1, name = "Классический", desc = "Лучи + точка",        size = 8,  gap = 3, thick = 2, dot = true,  dotSize = 2, ring = false, ringSize = 26, dyn = false },
+    { id = 2, name = "Точка",        desc = "Минимум для аима",      size = 0,  gap = 0, thick = 2, dot = true,  dotSize = 4, ring = false, ringSize = 20, dyn = false },
+    { id = 3, name = "Крест",        desc = "Длинные лучи",         size = 14, gap = 2, thick = 2, dot = false, dotSize = 2, ring = false, ringSize = 26, dyn = false },
+    { id = 4, name = "Круг",         desc = "Кольцо + центр",        size = 5,  gap = 4, thick = 2, dot = true,  dotSize = 2, ring = true,  ringSize = 26, dyn = false },
+    { id = 5, name = "Снайпер",       desc = "Тонкое перекрестие",    size = 18, gap = 6, thick = 1, dot = true,  dotSize = 2, ring = true,  ringSize = 42, dyn = false },
+    { id = 6, name = "Динамика",     desc = "Расширяется в движении", size = 9, gap = 4, thick = 2, dot = true,  dotSize = 2, ring = true,  ringSize = 28, dyn = true  },
+}
+
+local function syncCrosshairDesc()
+    if not chToggleMod then return end
+    local preset = chPresets[chPresetId] or chPresets[1]
+    chToggleMod.setDesc(string.format("%s • %s", preset.name, COLOR_NAMES[chColorId]))
+end
+
+local function applyCrosshairPreset(presetId, autoEnable)
+    local p = chPresets[presetId]
+    if not p then return end
+    chPresetId = presetId
+    chSize = p.size
+    chGap = p.gap
+    chThick = p.thick
+    chDotEnabled = p.dot
+    chDotSize = p.dotSize
+    chRingEnabled = p.ring
+    chRingSize = p.ringSize
+    chDynamic = p.dyn
+    updateCrosshair()
+    syncCrosshairDesc()
+    for i, m in ipairs(chPresetMods) do
+        m.setState(i == presetId, true)
+    end
+    if autoEnable and not crosshair.Visible and chToggleMod then
+        chToggleMod.setState(true)
+    end
+end
+
+chToggleMod = addModule({
+    name = "Включить прицел", desc = "Классический • Белый", category = "Crosshair",
+    onToggle = function(on) crosshair.Visible = on end,
+    settings = function(parent)
+        addSettingSlider(parent, "Размер лучей", 0, 26, chSize, 1, function(v)
+            chSize = v; updateCrosshair()
+        end)
+        addSettingSlider(parent, "Зазор (Gap)", 0, 18, chGap, 1, function(v)
+            chGap = v; updateCrosshair()
+        end)
+        addSettingSlider(parent, "Толщина", 1, 6, chThick, 1, function(v)
+            chThick = v; updateCrosshair()
+        end)
+        addSettingSlider(parent, "Размер кольца", 12, 64, chRingSize, 2, function(v)
+            chRingSize = v; chRingEnabled = true; updateCrosshair()
+        end)
+        addSettingSlider(parent, "Размер точки", 1, 10, chDotSize, 1, function(v)
+            chDotSize = v; chDotEnabled = true; updateCrosshair()
+        end)
+        addSettingSlider(parent, "Прозрачность", 0, 0.85, chAlpha, 0.05, function(v)
+            chAlpha = v; updateCrosshair()
+        end)
+        addSettingModeList(parent, COLOR_NAMES, chColorId, function(id)
+            chColorId = id; chColor = COLOR_VALUES[id]; updateCrosshair(); syncCrosshairDesc()
+        end)
+        return 360 + (#COLOR_NAMES + 1) * 36
+    end
+})
+
+for _, preset in ipairs(chPresets) do
+    local pm = addModule({
+        name = preset.name, desc = preset.desc, category = "Crosshair",
+        defaultEnabled = (preset.id == chPresetId),
+        customClick = function() applyCrosshairPreset(preset.id, true) end
+    })
+    chPresetMods[preset.id] = pm
+end
+
+local chRingMod = addModule({
+    name = "Круг / Кольцо", desc = "Внешнее кольцо", category = "Crosshair",
+    defaultEnabled = chRingEnabled,
+    onToggle = function(on) chRingEnabled = on; updateCrosshair() end
+})
+
+local chDotMod = addModule({
+    name = "Центр. точка", desc = "Точка по центру", category = "Crosshair",
+    defaultEnabled = chDotEnabled,
+    onToggle = function(on) chDotEnabled = on; updateCrosshair() end
+})
+
+local chOutlineMod = addModule({
+    name = "Обводка", desc = "Контур для читаемости", category = "Crosshair",
+    defaultEnabled = chOutline,
+    onToggle = function(on) chOutline = on; updateCrosshair() end
+})
+
+local chDynMod = addModule({
+    name = "Динамика", desc = "Разброс при беге и прыжке", category = "Crosshair",
+    defaultEnabled = chDynamic,
+    onToggle = function(on) chDynamic = on; updateCrosshair() end
+})
+
+addModule({
+    name = "Сброс прицела", desc = "Вернуть стандартный вид", category = "Crosshair",
+    customClick = function()
+        chColorId = 0
+        chColor = COLOR_VALUES[0]
+        chAlpha = 0
+        chOutline = true
+        chOutlineMod.setState(true, true)
+        applyCrosshairPreset(1, false)
+        chRingMod.setState(chRingEnabled, true)
+        chDotMod.setState(chDotEnabled, true)
+        chDynMod.setState(chDynamic, true)
+    end
+})
 
 -- ============================================================
 -- WORLD TAB
@@ -1661,7 +1841,7 @@ local function resetAllFeatures()
     setFov(originalFov); fovMod.setState(false, true); fovMod.setDesc("Поле зрения: " .. tostring(originalFov))
     if thirdPerson then switchCamera() end
     applyPallet(0); palletMod.setState(false, true); palletMod.setDesc("Стиль: Оригинал")
-    crosshair.Visible = false; chMod.setState(false, true)
+    crosshair.Visible = false; chToggleMod.setState(false, true)
     setESP(false); espMod.setState(false, true)
     setFullbright(false); fbMod.setState(false, true)
     colorCorrection.Enabled = false; ccMod.setState(false, true)
@@ -1813,7 +1993,7 @@ connect(UIS.InputBegan, function(input, processed)
     elseif ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == ESP_KEY then
         espMod.setState(not espEnabled)
     elseif CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CROSSHAIR_KEY then
-        chMod.setState(not crosshair.Visible)
+        chToggleMod.setState(not crosshair.Visible)
     elseif FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == FULLBRIGHT_KEY then
         fbMod.setState(not fullbrightEnabled)
     elseif input.KeyCode == RESET_KEY then
