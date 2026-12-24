@@ -18,6 +18,7 @@ local MENU_KEY = Enum.KeyCode.RightShift
 local CURSOR_KEY = Enum.KeyCode.V
 local CAMERA_KEY = Enum.KeyCode.Three
 local TELEPORT_KEY = Enum.KeyCode.Z
+local RESET_KEY = Enum.KeyCode.R
 local ESP_KEY = Enum.KeyCode.Unknown
 local CROSSHAIR_KEY = Enum.KeyCode.Unknown
 local FULLBRIGHT_KEY = Enum.KeyCode.Unknown
@@ -496,8 +497,8 @@ footer.Parent = holder
 
 local function updateFooter()
     footer.Text = string.format(
-        "%s — меню  •  %s — курсор  •  %s — камера  •  %s — телепорт  •  ⚙ — настройки",
-        MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name
+        "%s — меню  •  %s — курсор  •  %s — камера  •  %s — телепорт  •  %s — ресет",
+        MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, RESET_KEY.Name
     )
 end
 updateFooter()
@@ -768,7 +769,8 @@ end
 -- ============================================================
 
 -- 1. FOV
-local currentFov = 70
+local originalFov = (workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView) or 70
+local currentFov = originalFov
 local function setFov(value)
     currentFov = math.clamp(math.round(value), 30, 120)
     if workspace.CurrentCamera then
@@ -778,18 +780,20 @@ end
 
 -- 2. CAMERA (3RD PERSON)
 local thirdPerson = false
+local originalCameraMode = player.CameraMode
+local originalCameraMinZoom = player.CameraMinZoomDistance
+local originalCameraMaxZoom = player.CameraMaxZoomDistance
 local switchCameraCallback = nil
 local function switchCamera()
     thirdPerson = not thirdPerson
     if thirdPerson then
         player.CameraMode = Enum.CameraMode.Classic
-        player.CameraMaxZoomDistance = math.max(THIRD_PERSON_DISTANCE, player.CameraMaxZoomDistance)
         player.CameraMinZoomDistance = THIRD_PERSON_DISTANCE
         player.CameraMaxZoomDistance = THIRD_PERSON_DISTANCE
     else
-        player.CameraMinZoomDistance = 0.5
-        player.CameraMaxZoomDistance = 128
-        player.CameraMode = Enum.CameraMode.LockFirstPerson
+        player.CameraMinZoomDistance = originalCameraMinZoom
+        player.CameraMaxZoomDistance = originalCameraMaxZoom
+        player.CameraMode = originalCameraMode
     end
     if switchCameraCallback then switchCameraCallback(thirdPerson) end
 end
@@ -1298,7 +1302,13 @@ local function addModule(opts)
     end
 
     card.Activated:Connect(function()
-        if opts.customClick then opts.customClick() else setState(not enabled) end
+        if opts.customClick then
+            opts.customClick()
+        elseif opts.settings and not opts.onToggle then
+            openSettingsFor(opts.name, opts.settings)
+        else
+            setState(not enabled)
+        end
     end)
 
     local mod = {
@@ -1317,12 +1327,12 @@ local fovMod
 fovMod = addModule({
     name = "FOV", desc = "Поле зрения: 70", category = "Visual",
     onToggle = function(on)
-        setFov(on and (currentFov == 70 and 90 or currentFov) or 70)
+        setFov(on and (currentFov == originalFov and 90 or currentFov) or originalFov)
         fovMod.setDesc("Поле зрения: " .. tostring(currentFov))
     end,
     settings = function(parent)
         addSettingSlider(parent, "Значение FOV", 30, 120, currentFov, 1, function(v)
-            setFov(v); fovMod.setDesc("Поле зрения: " .. tostring(currentFov)); fovMod.setState(v ~= 70, true)
+            setFov(v); fovMod.setDesc("Поле зрения: " .. tostring(currentFov)); fovMod.setState(v ~= originalFov, true)
         end)
         return 60
     end
@@ -1511,12 +1521,14 @@ jpMod = addModule({
     end
 })
 
+local function resetCharacter()
+    local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health > 0 then hum.Health = 0 end
+end
+
 addModule({
-    name = "Ресет", desc = "Быстрый респавн", category = "Player",
-    customClick = function()
-        local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-        if hum then hum.Health = 0 end
-    end
+    name = "Ресет", desc = "Быстрый респавн (R)", category = "Player",
+    customClick = resetCharacter
 })
 
 -- ============================================================
@@ -1553,6 +1565,7 @@ end)
 registerBind("Телепорт", function() return TELEPORT_KEY end, function(k) TELEPORT_KEY = k end, function()
     tpMod.setDesc(string.format("Клавиша %s  •  %.2fs", TELEPORT_KEY.Name, TELEPORT_DURATION)); updateFooter()
 end)
+registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, updateFooter)
 registerBind("ESP", function() return ESP_KEY end, function(k) ESP_KEY = k end)
 registerBind("Прицел", function() return CROSSHAIR_KEY end, function(k) CROSSHAIR_KEY = k end)
 registerBind("Fullbright", function() return FULLBRIGHT_KEY end, function(k) FULLBRIGHT_KEY = k end)
@@ -1583,7 +1596,8 @@ end
 -- SETTINGS TAB
 -- ============================================================
 local function resetAllFeatures()
-    setFov(70); fovMod.setState(false, true); fovMod.setDesc("Поле зрения: 70")
+    setFov(originalFov); fovMod.setState(false, true); fovMod.setDesc("Поле зрения: " .. tostring(originalFov))
+    if thirdPerson then switchCamera() end
     applyPallet(0); palletMod.setState(false, true); palletMod.setDesc("Стиль: Оригинал")
     crosshair.Visible = false; chMod.setState(false, true)
     setESP(false); espMod.setState(false, true)
@@ -1597,11 +1611,19 @@ local function resetAllFeatures()
     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if hum then hum.WalkSpeed = 16; hum.JumpPower = 50 end
     wsMod.setState(false, true); jpMod.setState(false, true)
+    ANTI_AFK_ENABLED = false
 end
 
 local function unloadScript()
     resetAllFeatures()
     setCursor(false)
+    if thirdPerson then
+        thirdPerson = false
+        player.CameraMode = originalCameraMode
+        player.CameraMinZoomDistance = originalCameraMinZoom
+        player.CameraMaxZoomDistance = originalCameraMaxZoom
+    end
+    if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = originalFov end
     pcall(function() RunService:UnbindFromRenderStep("VisualMenuCursor") end)
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     if menuBlur then menuBlur:Destroy() end
@@ -1725,6 +1747,8 @@ connect(UIS.InputBegan, function(input, processed)
         chMod.setState(not crosshair.Visible)
     elseif FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == FULLBRIGHT_KEY then
         fbMod.setState(not fullbrightEnabled)
+    elseif input.KeyCode == RESET_KEY then
+        resetCharacter()
     elseif input.KeyCode == TELEPORT_KEY and not teleporting then
         local character = player.Character
         if not character or not mouse.Target then return end
