@@ -287,6 +287,9 @@ stroke(holder, THEME.Stroke, 1.4, 0.15)
 
 local scale = Instance.new("UIScale")
 scale.Parent = holder
+local motionScale = Instance.new("UIScale")
+motionScale.Scale = 1
+motionScale.Parent = holder
 connect(RunService.RenderStepped, function()
     local cam = workspace.CurrentCamera
     if cam then
@@ -518,6 +521,9 @@ local setPanelStroke = stroke(settingsPanel, THEME.Accent, 1.3, 0.25)
 
 local setScale = Instance.new("UIScale")
 setScale.Parent = settingsPanel
+local settingsMotionScale = Instance.new("UIScale")
+settingsMotionScale.Scale = 1
+settingsMotionScale.Parent = settingsPanel
 connect(RunService.RenderStepped, function()
     local cam = workspace.CurrentCamera
     if cam then
@@ -561,9 +567,17 @@ setClose.TextColor3 = THEME.Text
 setClose.Font = Enum.Font.GothamBold
 setClose.TextSize = 18
 setClose.Parent = setHeader
-setClose.Activated:Connect(function()
-    settingsPanel.Visible = false
-end)
+local settingsClosing = false
+local function closeSettingsPanel()
+    if not settingsPanel.Visible then return end
+    settingsClosing = true
+    local closing = tween(settingsMotionScale, 0.14, {Scale = 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    closing.Completed:Connect(function()
+        if settingsClosing and settingsMotionScale.Scale <= 0.95 then settingsPanel.Visible = false end
+    end)
+end
+
+setClose.Activated:Connect(closeSettingsPanel)
 
 local setBody = Instance.new("ScrollingFrame")
 setBody.Size = UDim2.new(1, -16, 1, -50)
@@ -632,7 +646,10 @@ local function openSettingsFor(moduleName, buildFn)
         holder.Position.X.Scale, holder.Position.X.Offset - 342 - 240,
         holder.Position.Y.Scale, holder.Position.Y.Offset
     )
+    settingsClosing = false
+    settingsMotionScale.Scale = 0.94
     settingsPanel.Visible = true
+    tween(settingsMotionScale, 0.2, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 end
 
 local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, step, onChange)
@@ -1279,6 +1296,15 @@ local function addModule(opts)
         if not skipCallback and opts.onToggle then opts.onToggle(on) end
     end
 
+    card.MouseEnter:Connect(function()
+        tween(card, 0.12, {BackgroundColor3 = enabled and THEME.Accent or THEME.CardHover}, Enum.EasingStyle.Quad)
+        tween(s, 0.12, {Transparency = 0.05}, Enum.EasingStyle.Quad)
+    end)
+    card.MouseLeave:Connect(function()
+        tween(card, 0.14, {BackgroundColor3 = enabled and THEME.Accent or THEME.Card}, Enum.EasingStyle.Quad)
+        tween(s, 0.14, {Transparency = enabled and 0.25 or 0.35}, Enum.EasingStyle.Quad)
+    end)
+
     onThemeChange(function()
         grad.Color = ColorSequence.new(THEME.Accent, THEME.AccentDark)
         if enabled then
@@ -1692,12 +1718,21 @@ addModule({
 local menuOpen = true
 local function setMenu(open)
     menuOpen = open
-    holder.Visible = open
+    if open then
+        holder.Visible = true
+        motionScale.Scale = 0.94
+        tween(motionScale, 0.22, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    else
+        local closing = tween(motionScale, 0.16, {Scale = 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        closing.Completed:Connect(function()
+            if not menuOpen then holder.Visible = false end
+        end)
+    end
     setCursor(open)
     menuBlur.Enabled = MENU_BLUR_ENABLED and open
     menuBlur.Size = (MENU_BLUR_ENABLED and open) and 10 or 0
     if not open then
-        settingsPanel.Visible = false
+        closeSettingsPanel()
         if waitingForBind then
             waitingForBind.mod.setState(false, true)
             waitingForBind.mod.setDesc("Клавиша: " .. waitingForBind.getKey().Name)
