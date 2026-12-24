@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -29,7 +30,18 @@ local MENU_TRANSPARENCY = 0.02
 local MENU_BLUR_ENABLED = false
 local ANTI_AFK_ENABLED = false
 
--- THEMES (первая — жёлтая как на скриншоте)
+-- FILE CONFIG STATE
+local CONFIG_FOLDER = "ExtazyConfigs"
+local AUTOLOAD_FILE = CONFIG_FOLDER .. "/_autoload.txt"
+local currentThemeIdx = 1
+local selectedConfigName = ""
+local autoloadEnabled = false
+
+if makefolder and isfolder and not isfolder(CONFIG_FOLDER) then
+    pcall(function() makefolder(CONFIG_FOLDER) end)
+end
+
+-- THEMES
 local THEME_PRESETS = {
     { Name = "Жёлтая",     Accent = Color3.fromRGB(240, 230, 40),  Dark = Color3.fromRGB(145, 138, 18), Glow = Color3.fromRGB(255, 248, 145) },
     { Name = "Фиолетовая", Accent = Color3.fromRGB(168, 72, 232),  Dark = Color3.fromRGB(92, 28, 138),  Glow = Color3.fromRGB(224, 175, 255) },
@@ -42,16 +54,14 @@ local THEME_PRESETS = {
 local THEME = {
     BG = Color3.fromRGB(11, 11, 12),
     Sidebar = Color3.fromRGB(14, 14, 15),
-    Section = Color3.fromRGB(17, 17, 19),
-    Card = Color3.fromRGB(22, 22, 24),
-    CardHover = Color3.fromRGB(30, 30, 34),
+    Section = Color3.fromRGB(16, 16, 18),
+    Card = Color3.fromRGB(21, 21, 23),
     Accent = THEME_PRESETS[1].Accent,
     AccentDark = THEME_PRESETS[1].Dark,
     AccentGlow = THEME_PRESETS[1].Glow,
-    Stroke = Color3.fromRGB(48, 48, 52),
-    Text = Color3.fromRGB(242, 242, 242),
-    SubText = Color3.fromRGB(132, 132, 138),
-    Off = Color3.fromRGB(36, 36, 40),
+    Stroke = Color3.fromRGB(46, 46, 50),
+    Text = Color3.fromRGB(236, 236, 238),
+    SubText = Color3.fromRGB(130, 130, 136),
 }
 
 local COLOR_NAMES = { [0] = "Белый", [1] = "Жёлтый", [2] = "Фиол.", [3] = "Красный", [4] = "Голубой", [5] = "Зелёный" }
@@ -62,6 +72,17 @@ local COLOR_VALUES = {
     [3] = Color3.fromRGB(255, 65, 85),
     [4] = Color3.fromRGB(0, 215, 255),
     [5] = Color3.fromRGB(65, 255, 130),
+}
+
+local CH_PALETTE = {
+    Color3.fromRGB(255, 255, 255),
+    Color3.fromRGB(240, 230, 40),
+    Color3.fromRGB(0, 230, 255),
+    Color3.fromRGB(65, 255, 115),
+    Color3.fromRGB(255, 60, 75),
+    Color3.fromRGB(190, 90, 255),
+    Color3.fromRGB(255, 145, 40),
+    Color3.fromRGB(20, 20, 22),
 }
 
 -- CLEANUP PREVIOUS INSTANCE
@@ -144,37 +165,35 @@ colorCorrection.Parent = Lighting
 local statsHud = Instance.new("Frame")
 statsHud.Name = "StatsHUD"
 statsHud.AnchorPoint = Vector2.new(1, 0)
-statsHud.Size = UDim2.fromOffset(156, 26)
+statsHud.Size = UDim2.fromOffset(148, 24)
 statsHud.Position = UDim2.new(1, -14, 0, 12)
 statsHud.BackgroundColor3 = THEME.BG
 statsHud.BackgroundTransparency = 0.14
 statsHud.BorderSizePixel = 0
 statsHud.Parent = gui
-round(statsHud, 6)
-local statsStroke = stroke(statsHud, THEME.Stroke, 1, 0.1)
+round(statsHud, 5)
+stroke(statsHud, THEME.Stroke, 1, 0.1)
 
 local statsDot = Instance.new("Frame")
-statsDot.Size = UDim2.fromOffset(6, 6)
-statsDot.Position = UDim2.fromOffset(9, 10)
+statsDot.Size = UDim2.fromOffset(5, 5)
+statsDot.Position = UDim2.fromOffset(8, 9)
 statsDot.BackgroundColor3 = THEME.Accent
 statsDot.BorderSizePixel = 0
 statsDot.Parent = statsHud
-round(statsDot, 6)
+round(statsDot, 5)
 
 local statsLabel = Instance.new("TextLabel")
-statsLabel.Size = UDim2.new(1, -22, 1, 0)
-statsLabel.Position = UDim2.fromOffset(20, 0)
+statsLabel.Size = UDim2.new(1, -20, 1, 0)
+statsLabel.Position = UDim2.fromOffset(18, 0)
 statsLabel.BackgroundTransparency = 1
-statsLabel.Text = "FPS: --  |  -- ms"
+statsLabel.Text = "FPS: -- | -- ms"
 statsLabel.TextColor3 = THEME.Text
 statsLabel.Font = Enum.Font.GothamBold
-statsLabel.TextSize = 11
+statsLabel.TextSize = 10
 statsLabel.TextXAlignment = Enum.TextXAlignment.Left
 statsLabel.Parent = statsHud
 
-onThemeChange(function()
-    statsDot.BackgroundColor3 = THEME.Accent
-end)
+onThemeChange(function() statsDot.BackgroundColor3 = THEME.Accent end)
 
 local hudPosId = 0
 local hudPosNames = { [0] = "Справа сверху", [1] = "Слева сверху", [2] = "Справа снизу", [3] = "Слева снизу" }
@@ -195,93 +214,119 @@ connect(RunService.RenderStepped, function(dt)
         frameCount, elapsed = 0, 0
         local ping = 0
         pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5) end)
-        statsLabel.Text = string.format("FPS: %d  |  %d ms", fps, ping)
+        statsLabel.Text = string.format("FPS: %d | %d ms", fps, ping)
     end
 end)
 
 -- ============================================================
--- HUD: ADVANCED CROSSHAIR (TRUE CENTER)
+-- CROSSHAIR STATE & RENDERER
 -- ============================================================
-local crosshair = Instance.new("Frame")
-crosshair.Name = "Crosshair"
-crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
-crosshair.Size = UDim2.fromOffset(120, 120)
-crosshair.Position = UDim2.fromScale(0.5, 0.5)
-crosshair.BackgroundTransparency = 1
-crosshair.Visible = false
-crosshair.Parent = gui
+local chState = {
+    enabled = true,
+    color = CH_PALETTE[1],
+    size = 8,
+    gap = 4,
+    thick = 2,
+    alpha = 0,
+    outline = true,
+    dot = true,
+    dotSize = 2,
+    ring = false,
+    ringSize = 28,
+    tShape = false,
+    dynamic = false,
+    rotation = 0,
+}
+local chDynamicOffset = 0
 
-local chColor = COLOR_VALUES[0]
-local chColorId = 0
-local chSize, chGap, chThick = 8, 3, 2
-local chAlpha, chOutline = 0, true
-local chDotEnabled, chDotSize = true, 2
-local chRingEnabled, chRingSize = false, 26
-local chDynamic, chDynamicOffset = false, 0
-local chPresetId = 1
+local function createCrosshairRig(parent, sizePx)
+    local root = Instance.new("Frame")
+    root.AnchorPoint = Vector2.new(0.5, 0.5)
+    root.Size = UDim2.fromOffset(sizePx, sizePx)
+    root.Position = UDim2.fromScale(0.5, 0.5)
+    root.BackgroundTransparency = 1
+    root.Parent = parent
 
-local chParts, chPartStrokes = {}, {}
-for i = 1, 4 do
-    local p = Instance.new("Frame")
-    p.BorderSizePixel = 0
-    p.BackgroundColor3 = chColor
-    p.Parent = crosshair
-    chParts[i] = p
-    chPartStrokes[i] = stroke(p, Color3.fromRGB(0, 0, 0), 1, 0.25)
-end
-
-local chDot = Instance.new("Frame")
-chDot.AnchorPoint = Vector2.new(0.5, 0.5)
-chDot.Size = UDim2.fromOffset(chDotSize, chDotSize)
-chDot.Position = UDim2.fromScale(0.5, 0.5)
-chDot.BackgroundColor3 = chColor
-chDot.BorderSizePixel = 0
-chDot.Parent = crosshair
-round(chDot, 99)
-local chDotStroke = stroke(chDot, Color3.fromRGB(0, 0, 0), 1, 0.25)
-
-local chRing = Instance.new("Frame")
-chRing.AnchorPoint = Vector2.new(0.5, 0.5)
-chRing.Position = UDim2.fromScale(0.5, 0.5)
-chRing.Size = UDim2.fromOffset(chRingSize, chRingSize)
-chRing.BackgroundTransparency = 1
-chRing.Visible = false
-chRing.Parent = crosshair
-round(chRing, 999)
-local chRingStroke = Instance.new("UIStroke")
-chRingStroke.Color = chColor
-chRingStroke.Thickness = 1.6
-chRingStroke.Parent = chRing
-
-local function updateCrosshair()
-    local gap = chGap + (chDynamic and chDynamicOffset or 0)
-    local showLines = chSize > 0
-    for i, p in ipairs(chParts) do
-        p.Visible = showLines
-        p.BackgroundColor3 = chColor
-        p.BackgroundTransparency = chAlpha
-        chPartStrokes[i].Enabled = chOutline and showLines
-        chPartStrokes[i].Transparency = math.clamp(chAlpha + 0.25, 0, 1)
+    local lines, lineStrokes = {}, {}
+    for i = 1, 4 do
+        local p = Instance.new("Frame")
+        p.BorderSizePixel = 0
+        p.Parent = root
+        lines[i] = p
+        lineStrokes[i] = stroke(p, Color3.fromRGB(0, 0, 0), 1, 0.25)
     end
-    chParts[1].AnchorPoint = Vector2.new(0.5, 1); chParts[1].Size = UDim2.fromOffset(chThick, chSize); chParts[1].Position = UDim2.new(0.5, 0, 0.5, -gap)
-    chParts[2].AnchorPoint = Vector2.new(0.5, 0); chParts[2].Size = UDim2.fromOffset(chThick, chSize); chParts[2].Position = UDim2.new(0.5, 0, 0.5, gap)
-    chParts[3].AnchorPoint = Vector2.new(1, 0.5); chParts[3].Size = UDim2.fromOffset(chSize, chThick); chParts[3].Position = UDim2.new(0.5, -gap, 0.5, 0)
-    chParts[4].AnchorPoint = Vector2.new(0, 0.5); chParts[4].Size = UDim2.fromOffset(chSize, chThick); chParts[4].Position = UDim2.new(0.5, gap, 0.5, 0)
 
-    chDot.Visible = chDotEnabled; chDot.Size = UDim2.fromOffset(chDotSize, chDotSize)
-    chDot.BackgroundColor3 = chColor; chDot.BackgroundTransparency = chAlpha
-    chDotStroke.Enabled = chOutline and chDotEnabled; chDotStroke.Transparency = math.clamp(chAlpha + 0.25, 0, 1)
+    local dot = Instance.new("Frame")
+    dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Position = UDim2.fromScale(0.5, 0.5)
+    dot.BorderSizePixel = 0
+    dot.Parent = root
+    round(dot, 99)
+    local dotStroke = stroke(dot, Color3.fromRGB(0, 0, 0), 1, 0.25)
 
-    local ringDiam = chRingSize + (chDynamic and chDynamicOffset * 2 or 0)
-    chRing.Visible = chRingEnabled; chRing.Size = UDim2.fromOffset(ringDiam, ringDiam)
-    chRingStroke.Color = chColor; chRingStroke.Thickness = math.clamp(chThick * 0.85, 1, 3); chRingStroke.Transparency = chAlpha
+    local ring = Instance.new("Frame")
+    ring.AnchorPoint = Vector2.new(0.5, 0.5)
+    ring.Position = UDim2.fromScale(0.5, 0.5)
+    ring.BackgroundTransparency = 1
+    ring.Parent = root
+    round(ring, 999)
+    local ringStroke = Instance.new("UIStroke")
+    ringStroke.Thickness = 1.5
+    ringStroke.Parent = ring
+
+    return { root = root, lines = lines, lineStrokes = lineStrokes, dot = dot, dotStroke = dotStroke, ring = ring, ringStroke = ringStroke }
 end
-updateCrosshair()
+
+local function renderCrosshairRig(rig, isPreview)
+    local gap = chState.gap + ((not isPreview and chState.dynamic) and chDynamicOffset or 0)
+    local showLines = chState.size > 0
+    rig.root.Rotation = chState.rotation
+
+    for i = 1, 4 do
+        local visible = showLines
+        if i == 1 and chState.tShape then visible = false end
+        local p = rig.lines[i]
+        p.Visible = visible
+        p.BackgroundColor3 = chState.color
+        p.BackgroundTransparency = chState.alpha
+        rig.lineStrokes[i].Enabled = chState.outline and visible
+        rig.lineStrokes[i].Transparency = math.clamp(chState.alpha + 0.25, 0, 1)
+    end
+
+    rig.lines[1].AnchorPoint = Vector2.new(0.5, 1); rig.lines[1].Size = UDim2.fromOffset(chState.thick, chState.size); rig.lines[1].Position = UDim2.new(0.5, 0, 0.5, -gap)
+    rig.lines[2].AnchorPoint = Vector2.new(0.5, 0); rig.lines[2].Size = UDim2.fromOffset(chState.thick, chState.size); rig.lines[2].Position = UDim2.new(0.5, 0, 0.5, gap)
+    rig.lines[3].AnchorPoint = Vector2.new(1, 0.5); rig.lines[3].Size = UDim2.fromOffset(chState.size, chState.thick); rig.lines[3].Position = UDim2.new(0.5, -gap, 0.5, 0)
+    rig.lines[4].AnchorPoint = Vector2.new(0, 0.5); rig.lines[4].Size = UDim2.fromOffset(chState.size, chState.thick); rig.lines[4].Position = UDim2.new(0.5, gap, 0.5, 0)
+
+    rig.dot.Visible = chState.dot
+    rig.dot.Size = UDim2.fromOffset(chState.dotSize, chState.dotSize)
+    rig.dot.BackgroundColor3 = chState.color
+    rig.dot.BackgroundTransparency = chState.alpha
+    rig.dotStroke.Enabled = chState.outline and chState.dot
+    rig.dotStroke.Transparency = math.clamp(chState.alpha + 0.25, 0, 1)
+
+    local ringDiam = chState.ringSize + ((not isPreview and chState.dynamic) and chDynamicOffset * 2 or 0)
+    rig.ring.Visible = chState.ring
+    rig.ring.Size = UDim2.fromOffset(ringDiam, ringDiam)
+    rig.ringStroke.Color = chState.color
+    rig.ringStroke.Thickness = math.clamp(chState.thick * 0.85, 1, 3)
+    rig.ringStroke.Transparency = chState.alpha
+end
+
+local hudCrosshairRig = createCrosshairRig(gui, 140)
+hudCrosshairRig.root.Visible = false
+local previewCrosshairRig = nil
+
+local function updateAllCrosshairs()
+    hudCrosshairRig.root.Visible = chState.enabled
+    renderCrosshairRig(hudCrosshairRig, false)
+    if previewCrosshairRig then renderCrosshairRig(previewCrosshairRig, true) end
+end
 
 connect(RunService.RenderStepped, function(dt)
-    if not crosshair.Visible then return end
+    if not hudCrosshairRig.root.Visible then return end
     local targetOffset = 0
-    if chDynamic then
+    if chState.dynamic then
         local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
         if hum then
             targetOffset = math.clamp(hum.MoveDirection.Magnitude * (hum.WalkSpeed / 16) * 7, 0, 14)
@@ -290,25 +335,25 @@ connect(RunService.RenderStepped, function(dt)
     end
     if math.abs(chDynamicOffset - targetOffset) > 0.05 then
         chDynamicOffset += (targetOffset - chDynamicOffset) * math.min(1, dt * 14)
-        updateCrosshair()
+        renderCrosshairRig(hudCrosshairRig, false)
     end
 end)
 
 -- ============================================================
--- MAIN WINDOW (EXTAZY — COMPACT ICON RAIL + DARK GRID)
+-- MAIN WINDOW (EXTAZY — COMPACT RESONANCE LAYOUT)
 -- ============================================================
 local holder = Instance.new("Frame")
 holder.Name = "Main"
 holder.AnchorPoint = Vector2.new(0.5, 0.5)
-holder.Size = UDim2.fromOffset(650, 445)
+holder.Size = UDim2.fromOffset(620, 420)
 holder.Position = UDim2.new(0.5, 0, 0.5, 0)
 holder.BackgroundColor3 = THEME.BG
 holder.BackgroundTransparency = MENU_TRANSPARENCY
 holder.BorderSizePixel = 0
 holder.ClipsDescendants = true
 holder.Parent = gui
-round(holder, 8)
-local mainStroke = stroke(holder, THEME.Stroke, 1.2, 0)
+round(holder, 7)
+stroke(holder, THEME.Stroke, 1.1, 0)
 
 local scale = Instance.new("UIScale")
 scale.Parent = holder
@@ -318,15 +363,14 @@ motionScale.Parent = holder
 connect(RunService.RenderStepped, function()
     local cam = workspace.CurrentCamera
     if cam then
-        local base = math.min(1, (cam.ViewportSize.X - 20) / 670, (cam.ViewportSize.Y - 20) / 465)
+        local base = math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 440)
         scale.Scale = math.clamp(base * UI_SCALE_MULT, 0.5, 1.35)
     end
 end)
 
--- LEFT ICON SIDEBAR (LIKE SCREENSHOT)
+-- LEFT ICON SIDEBAR (COMPACT)
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 52, 1, -24)
-sidebar.Position = UDim2.fromOffset(0, 0)
+sidebar.Size = UDim2.new(0, 46, 1, -20)
 sidebar.BackgroundColor3 = THEME.Sidebar
 sidebar.BackgroundTransparency = MENU_TRANSPARENCY
 sidebar.BorderSizePixel = 0
@@ -340,22 +384,20 @@ sidebarDivider.BorderSizePixel = 0
 sidebarDivider.Parent = sidebar
 
 local logoBtn = Instance.new("TextLabel")
-logoBtn.Size = UDim2.new(1, 0, 0, 48)
-logoBtn.Position = UDim2.fromOffset(0, 2)
+logoBtn.Size = UDim2.new(1, 0, 0, 42)
+logoBtn.Position = UDim2.fromOffset(0, 1)
 logoBtn.BackgroundTransparency = 1
 logoBtn.Text = "☾"
 logoBtn.TextColor3 = THEME.Accent
 logoBtn.Font = Enum.Font.GothamBlack
-logoBtn.TextSize = 24
+logoBtn.TextSize = 21
 logoBtn.Parent = sidebar
 
-onThemeChange(function()
-    logoBtn.TextColor3 = THEME.Accent
-end)
+onThemeChange(function() logoBtn.TextColor3 = THEME.Accent end)
 
 local navList = Instance.new("ScrollingFrame")
-navList.Size = UDim2.new(1, 0, 1, -94)
-navList.Position = UDim2.fromOffset(0, 54)
+navList.Size = UDim2.new(1, 0, 1, -82)
+navList.Position = UDim2.fromOffset(0, 46)
 navList.BackgroundTransparency = 1
 navList.BorderSizePixel = 0
 navList.ScrollBarThickness = 0
@@ -364,23 +406,23 @@ navList.CanvasSize = UDim2.new(0, 0, 0, 0)
 navList.Parent = sidebar
 
 local navLayout = Instance.new("UIListLayout")
-navLayout.Padding = UDim.new(0, 4)
+navLayout.Padding = UDim.new(0, 2)
 navLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navList
 
 local exitBtn = Instance.new("TextButton")
-exitBtn.Size = UDim2.fromOffset(36, 30)
-exitBtn.Position = UDim2.new(0.5, -18, 1, -36)
+exitBtn.Size = UDim2.fromOffset(30, 24)
+exitBtn.Position = UDim2.new(0.5, -15, 1, -30)
 exitBtn.BackgroundColor3 = THEME.Card
 exitBtn.BorderSizePixel = 0
 exitBtn.Text = "⏻"
 exitBtn.TextColor3 = THEME.SubText
 exitBtn.Font = Enum.Font.GothamBold
-exitBtn.TextSize = 14
+exitBtn.TextSize = 12
 exitBtn.AutoButtonColor = false
 exitBtn.Parent = sidebar
-round(exitBtn, 6)
+round(exitBtn, 4)
 stroke(exitBtn, THEME.Stroke, 1, 0.25)
 
 exitBtn.MouseEnter:Connect(function() tween(exitBtn, 0.12, {BackgroundColor3 = Color3.fromRGB(165, 42, 58), TextColor3 = THEME.Text}) end)
@@ -388,8 +430,8 @@ exitBtn.MouseLeave:Connect(function() tween(exitBtn, 0.12, {BackgroundColor3 = T
 
 -- TOP HEADER BAR
 local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, -52, 0, 50)
-topBar.Position = UDim2.fromOffset(52, 0)
+topBar.Size = UDim2.new(1, -46, 0, 44)
+topBar.Position = UDim2.fromOffset(46, 0)
 topBar.BackgroundColor3 = THEME.Sidebar
 topBar.BackgroundTransparency = MENU_TRANSPARENCY
 topBar.BorderSizePixel = 0
@@ -403,19 +445,19 @@ topDivider.BorderSizePixel = 0
 topDivider.Parent = topBar
 
 local tabTitle = Instance.new("TextLabel")
-tabTitle.Size = UDim2.new(0, 220, 0, 20)
-tabTitle.Position = UDim2.fromOffset(14, 9)
+tabTitle.Size = UDim2.new(0, 220, 0, 18)
+tabTitle.Position = UDim2.fromOffset(12, 7)
 tabTitle.BackgroundTransparency = 1
 tabTitle.Text = "Visual"
 tabTitle.TextColor3 = THEME.Text
 tabTitle.Font = Enum.Font.GothamBold
-tabTitle.TextSize = 14
+tabTitle.TextSize = 13
 tabTitle.TextXAlignment = Enum.TextXAlignment.Left
 tabTitle.Parent = topBar
 
 local tabSub = Instance.new("TextLabel")
-tabSub.Size = UDim2.new(0, 260, 0, 14)
-tabSub.Position = UDim2.fromOffset(14, 27)
+tabSub.Size = UDim2.new(0, 260, 0, 12)
+tabSub.Position = UDim2.fromOffset(12, 24)
 tabSub.BackgroundTransparency = 1
 tabSub.Text = "Визуальные модули и камера"
 tabSub.TextColor3 = THEME.SubText
@@ -425,56 +467,46 @@ tabSub.TextXAlignment = Enum.TextXAlignment.Left
 tabSub.Parent = topBar
 
 local searchBg = Instance.new("Frame")
-searchBg.Size = UDim2.new(0, 250, 0, 28)
-searchBg.Position = UDim2.new(1, -296, 0.5, -14)
+searchBg.Size = UDim2.new(0, 230, 0, 24)
+searchBg.Position = UDim2.new(1, -270, 0.5, -12)
 searchBg.BackgroundColor3 = THEME.BG
 searchBg.BorderSizePixel = 0
 searchBg.Parent = topBar
-round(searchBg, 6)
+round(searchBg, 4)
 stroke(searchBg, THEME.Stroke, 1, 0.1)
 
-local searchIcon = Instance.new("TextLabel")
-searchIcon.Size = UDim2.fromOffset(24, 28)
-searchIcon.Position = UDim2.fromOffset(4, 0)
-searchIcon.BackgroundTransparency = 1
-searchIcon.Text = "⌕"
-searchIcon.TextColor3 = THEME.SubText
-searchIcon.Font = Enum.Font.GothamBold
-searchIcon.TextSize = 14
-searchIcon.Parent = searchBg
-
 local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.new(1, -30, 1, 0)
-searchBox.Position = UDim2.fromOffset(26, 0)
+searchBox.Size = UDim2.new(1, -12, 1, 0)
+searchBox.Position = UDim2.fromOffset(8, 0)
 searchBox.BackgroundTransparency = 1
 searchBox.PlaceholderText = "Search"
 searchBox.PlaceholderColor3 = THEME.SubText
 searchBox.Text = ""
 searchBox.TextColor3 = THEME.Text
 searchBox.Font = Enum.Font.Gotham
-searchBox.TextSize = 12
+searchBox.TextSize = 11
 searchBox.TextXAlignment = Enum.TextXAlignment.Left
 searchBox.ClearTextOnFocus = false
 searchBox.Parent = searchBg
 
 local closeTopBtn = Instance.new("TextButton")
-closeTopBtn.Size = UDim2.fromOffset(28, 28)
-closeTopBtn.Position = UDim2.new(1, -38, 0.5, -14)
+closeTopBtn.Size = UDim2.fromOffset(24, 24)
+closeTopBtn.Position = UDim2.new(1, -32, 0.5, -12)
 closeTopBtn.BackgroundColor3 = THEME.BG
 closeTopBtn.BorderSizePixel = 0
 closeTopBtn.Text = "×"
 closeTopBtn.TextColor3 = THEME.SubText
 closeTopBtn.Font = Enum.Font.GothamBold
-closeTopBtn.TextSize = 16
+closeTopBtn.TextSize = 14
 closeTopBtn.AutoButtonColor = false
 closeTopBtn.Parent = topBar
-round(closeTopBtn, 6)
+round(closeTopBtn, 4)
 stroke(closeTopBtn, THEME.Stroke, 1, 0.1)
 
--- CONTENT AREA (2-COLUMN SECTIONED CARDS)
+-- STANDARD MODULE GRID (COMPACT 2-COLUMN CHECKBOX ROWS)
 local content = Instance.new("ScrollingFrame")
-content.Size = UDim2.new(1, -68, 1, -86)
-content.Position = UDim2.fromOffset(60, 56)
+content.Size = UDim2.new(1, -60, 1, -74)
+content.Position = UDim2.fromOffset(53, 50)
 content.BackgroundTransparency = 1
 content.BorderSizePixel = 0
 content.ScrollBarThickness = 2
@@ -483,13 +515,11 @@ content.AutomaticCanvasSize = Enum.AutomaticSize.Y
 content.CanvasSize = UDim2.new(0, 0, 0, 0)
 content.Parent = holder
 
-onThemeChange(function()
-    content.ScrollBarImageColor3 = THEME.Accent
-end)
+onThemeChange(function() content.ScrollBarImageColor3 = THEME.Accent end)
 
 local grid = Instance.new("UIGridLayout")
-grid.CellSize = UDim2.new(0.5, -5, 0, 58)
-grid.CellPadding = UDim2.fromOffset(10, 8)
+grid.CellSize = UDim2.new(0.5, -4, 0, 26)
+grid.CellPadding = UDim2.fromOffset(8, 5)
 grid.SortOrder = Enum.SortOrder.LayoutOrder
 grid.Parent = content
 
@@ -498,118 +528,366 @@ contentPad.PaddingTop = UDim.new(0, 2)
 contentPad.PaddingBottom = UDim.new(0, 6)
 contentPad.Parent = content
 
--- BOTTOM STATUS BAR (LIKE SCREENSHOT)
+-- ============================================================
+-- DEDICATED RIVALS-STYLE CROSSHAIR EDITOR PAGE
+-- ============================================================
+local chEditor = Instance.new("Frame")
+chEditor.Name = "CrosshairEditor"
+chEditor.Size = UDim2.new(1, -60, 1, -74)
+chEditor.Position = UDim2.fromOffset(53, 50)
+chEditor.BackgroundTransparency = 1
+chEditor.Visible = false
+chEditor.Parent = holder
+
+local chLeft = Instance.new("Frame")
+chLeft.Size = UDim2.new(0.42, -5, 1, 0)
+chLeft.BackgroundColor3 = THEME.Section
+chLeft.BorderSizePixel = 0
+chLeft.Parent = chEditor
+round(chLeft, 5)
+stroke(chLeft, THEME.Stroke, 1, 0.1)
+
+local prevBox = Instance.new("Frame")
+prevBox.Size = UDim2.new(1, -14, 0, 134)
+prevBox.Position = UDim2.fromOffset(7, 7)
+prevBox.BackgroundColor3 = Color3.fromRGB(26, 28, 34)
+prevBox.BorderSizePixel = 0
+prevBox.ClipsDescendants = true
+prevBox.Parent = chLeft
+round(prevBox, 4)
+stroke(prevBox, THEME.Stroke, 1, 0.15)
+
+for i = 1, 3 do
+    local hLine = Instance.new("Frame")
+    hLine.Size = UDim2.new(1, 0, 0, 1); hLine.Position = UDim2.fromScale(0, i / 4)
+    hLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255); hLine.BackgroundTransparency = 0.94
+    hLine.BorderSizePixel = 0; hLine.Parent = prevBox
+    local vLine = Instance.new("Frame")
+    vLine.Size = UDim2.new(0, 1, 1, 0); vLine.Position = UDim2.fromScale(i / 4, 0)
+    vLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255); vLine.BackgroundTransparency = 0.94
+    vLine.BorderSizePixel = 0; vLine.Parent = prevBox
+end
+
+local prevTag = Instance.new("TextLabel")
+prevTag.Size = UDim2.new(1, -10, 0, 14); prevTag.Position = UDim2.fromOffset(7, 4)
+prevTag.BackgroundTransparency = 1; prevTag.Text = "PREVIEW"
+prevTag.TextColor3 = THEME.SubText; prevTag.Font = Enum.Font.GothamBold; prevTag.TextSize = 9
+prevTag.TextXAlignment = Enum.TextXAlignment.Left; prevTag.Parent = prevBox
+
+previewCrosshairRig = createCrosshairRig(prevBox, 110)
+
+local presetTitle = Instance.new("TextLabel")
+presetTitle.Size = UDim2.new(1, -14, 0, 14); presetTitle.Position = UDim2.fromOffset(7, 148)
+presetTitle.BackgroundTransparency = 1; presetTitle.Text = "ПРЕСЕТЫ"
+presetTitle.TextColor3 = THEME.SubText; presetTitle.Font = Enum.Font.GothamBold; presetTitle.TextSize = 9
+presetTitle.TextXAlignment = Enum.TextXAlignment.Left; presetTitle.Parent = chLeft
+
+local presetGrid = Instance.new("Frame")
+presetGrid.Size = UDim2.new(1, -14, 0, 108); presetGrid.Position = UDim2.fromOffset(7, 164)
+presetGrid.BackgroundTransparency = 1; presetGrid.Parent = chLeft
+
+local pGridLayout = Instance.new("UIGridLayout")
+pGridLayout.CellSize = UDim2.new(0.5, -3, 0, 22); pGridLayout.CellPadding = UDim2.fromOffset(5, 4)
+pGridLayout.SortOrder = Enum.SortOrder.LayoutOrder; pGridLayout.Parent = presetGrid
+
+local colorTitle = Instance.new("TextLabel")
+colorTitle.Size = UDim2.new(1, -14, 0, 14); colorTitle.Position = UDim2.fromOffset(7, 282)
+colorTitle.BackgroundTransparency = 1; colorTitle.Text = "ЦВЕТ"
+colorTitle.TextColor3 = THEME.SubText; colorTitle.Font = Enum.Font.GothamBold; colorTitle.TextSize = 9
+colorTitle.TextXAlignment = Enum.TextXAlignment.Left; colorTitle.Parent = chLeft
+
+local colorRow = Instance.new("Frame")
+colorRow.Size = UDim2.new(1, -14, 0, 22); colorRow.Position = UDim2.fromOffset(7, 298)
+colorRow.BackgroundTransparency = 1; colorRow.Parent = chLeft
+
+local colorRowLayout = Instance.new("UIListLayout")
+colorRowLayout.FillDirection = Enum.FillDirection.Horizontal; colorRowLayout.Padding = UDim.new(0, 4)
+colorRowLayout.SortOrder = Enum.SortOrder.LayoutOrder; colorRowLayout.Parent = colorRow
+
+local chRight = Instance.new("ScrollingFrame")
+chRight.Size = UDim2.new(0.58, -5, 1, 0); chRight.Position = UDim2.new(0.42, 5, 0, 0)
+chRight.BackgroundColor3 = THEME.Section; chRight.BorderSizePixel = 0
+chRight.ScrollBarThickness = 2; chRight.ScrollBarImageColor3 = THEME.Accent
+chRight.AutomaticCanvasSize = Enum.AutomaticSize.Y; chRight.CanvasSize = UDim2.new(0, 0, 0, 0)
+chRight.Parent = chEditor; round(chRight, 5); stroke(chRight, THEME.Stroke, 1, 0.1)
+
+local chRightPad = Instance.new("UIPadding")
+chRightPad.PaddingTop = UDim.new(0, 7); chRightPad.PaddingBottom = UDim.new(0, 7)
+chRightPad.PaddingLeft = UDim.new(0, 7); chRightPad.PaddingRight = UDim.new(0, 7); chRightPad.Parent = chRight
+
+local chRightLayout = Instance.new("UIListLayout")
+chRightLayout.Padding = UDim.new(0, 4); chRightLayout.SortOrder = Enum.SortOrder.LayoutOrder; chRightLayout.Parent = chRight
+onThemeChange(function() chRight.ScrollBarImageColor3 = THEME.Accent end)
+
+local chToggleSetters, chSliderSetters, chColorStrokes = {}, {}, {}
+
+local function addEditorToggle(labelText, getFn, setFn)
+    local row = Instance.new("TextButton")
+    row.Size = UDim2.new(1, 0, 0, 22); row.BackgroundColor3 = THEME.Card; row.BorderSizePixel = 0
+    row.Text = ""; row.AutoButtonColor = false; row.Parent = chRight; round(row, 4); stroke(row, THEME.Stroke, 1, 0.25)
+
+    local box = Instance.new("Frame")
+    box.Size = UDim2.fromOffset(12, 12); box.Position = UDim2.fromOffset(6, 5)
+    box.BorderSizePixel = 0; box.Parent = row; round(box, 2); local bs = stroke(box, THEME.Stroke, 1, 0)
+
+    local check = Instance.new("TextLabel")
+    check.Size = UDim2.fromScale(1, 1); check.BackgroundTransparency = 1
+    check.TextColor3 = Color3.fromRGB(14, 14, 16); check.Font = Enum.Font.GothamBlack; check.TextSize = 9; check.Parent = box
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -28, 1, 0); lbl.Position = UDim2.fromOffset(24, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = THEME.Text
+    lbl.Font = Enum.Font.Gotham; lbl.TextSize = 11; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+
+    local function sync()
+        local on = getFn()
+        box.BackgroundColor3 = on and THEME.Accent or THEME.BG
+        bs.Color = on and THEME.Accent or THEME.Stroke
+        check.Text = on and "✓" or ""
+    end
+    sync(); table.insert(chToggleSetters, sync); onThemeChange(sync)
+    row.Activated:Connect(function() setFn(not getFn()); sync(); updateAllCrosshairs() end)
+end
+
+local function addEditorSlider(labelText, minVal, maxVal, step, getFn, setFn)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 20); frame.BackgroundColor3 = THEME.Card; frame.BorderSizePixel = 0
+    frame.ClipsDescendants = true; frame.Parent = chRight; round(frame, 3); stroke(frame, THEME.Stroke, 1, 0.25)
+
+    local fill = Instance.new("Frame")
+    fill.BackgroundColor3 = THEME.Accent; fill.BorderSizePixel = 0; fill.Parent = frame; round(fill, 3)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.fromScale(1, 1); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 10; lbl.ZIndex = 3; lbl.Parent = frame
+
+    local hit = Instance.new("TextButton")
+    hit.Size = UDim2.fromScale(1, 1); hit.BackgroundTransparency = 1; hit.Text = ""; hit.ZIndex = 4; hit.Parent = frame
+
+    local function sync()
+        local v = math.clamp(getFn(), minVal, maxVal)
+        local t = (v - minVal) / (maxVal - minVal)
+        fill.BackgroundColor3 = THEME.Accent; fill.Size = UDim2.fromScale(t, 1)
+        lbl.Text = labelText .. ": " .. (step < 1 and string.format("%.2f", v) or tostring(v))
+        lbl.TextColor3 = (t > 0.45) and Color3.fromRGB(16, 16, 18) or THEME.Text
+    end
+    sync(); table.insert(chSliderSetters, sync); onThemeChange(sync)
+
+    local function slide(x)
+        if frame.AbsoluteSize.X <= 0 then return end
+        local t = math.clamp((x - frame.AbsolutePosition.X) / frame.AbsoluteSize.X, 0, 1)
+        setFn(math.clamp(math.floor(((minVal + t * (maxVal - minVal)) - minVal) / step + 0.5) * step + minVal, minVal, maxVal))
+        sync(); updateAllCrosshairs()
+    end
+    local drag
+    connect(hit.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then drag = "mouse"; slide(input.Position.X)
+        elseif input.UserInputType == Enum.UserInputType.Touch then drag = input; slide(input.Position.X) end
+    end)
+    connect(UIS.InputChanged, function(input)
+        if (drag == "mouse" and input.UserInputType == Enum.UserInputType.MouseMovement) or input == drag then slide(input.Position.X) end
+    end)
+    connect(UIS.InputEnded, function(input)
+        if (drag == "mouse" and input.UserInputType == Enum.UserInputType.MouseButton1) or input == drag then drag = nil end
+    end)
+end
+
+local function syncEditorUI()
+    for _, fn in ipairs(chToggleSetters) do fn() end
+    for _, fn in ipairs(chSliderSetters) do fn() end
+    for i, s in ipairs(chColorStrokes) do
+        local isAct = (CH_PALETTE[i] == chState.color)
+        s.Color = isAct and THEME.Accent or THEME.Stroke
+        s.Thickness = isAct and 2 or 1
+    end
+    updateAllCrosshairs()
+end
+
+addEditorToggle("Включить прицел", function() return chState.enabled end, function(v) chState.enabled = v end)
+addEditorToggle("Центр. точка", function() return chState.dot end, function(v) chState.dot = v end)
+addEditorToggle("Обводка", function() return chState.outline end, function(v) chState.outline = v end)
+addEditorToggle("T-образный", function() return chState.tShape end, function(v) chState.tShape = v end)
+addEditorToggle("Круг / Кольцо", function() return chState.ring end, function(v) chState.ring = v end)
+addEditorToggle("Динамика", function() return chState.dynamic end, function(v) chState.dynamic = v end)
+
+addEditorSlider("Длина", 0, 30, 1, function() return chState.size end, function(v) chState.size = v end)
+addEditorSlider("Зазор", 0, 24, 1, function() return chState.gap end, function(v) chState.gap = v end)
+addEditorSlider("Толщина", 1, 8, 1, function() return chState.thick end, function(v) chState.thick = v end)
+addEditorSlider("Точка", 1, 12, 1, function() return chState.dotSize end, function(v) chState.dotSize = v end)
+addEditorSlider("Кольцо", 10, 70, 2, function() return chState.ringSize end, function(v) chState.ringSize = v end)
+addEditorSlider("Поворот (°)", 0, 45, 5, function() return chState.rotation end, function(v) chState.rotation = v end)
+addEditorSlider("Прозрачность", 0, 0.9, 0.05, function() return chState.alpha end, function(v) chState.alpha = v end)
+
+for i, col in ipairs(CH_PALETTE) do
+    local sw = Instance.new("TextButton")
+    sw.Size = UDim2.fromOffset(22, 20); sw.BackgroundColor3 = col; sw.Text = ""; sw.AutoButtonColor = false
+    sw.Parent = colorRow; round(sw, 3)
+    local ss = stroke(sw, (col == chState.color) and THEME.Accent or THEME.Stroke, (col == chState.color) and 2 or 1, 0)
+    chColorStrokes[i] = ss
+    sw.Activated:Connect(function() chState.color = col; syncEditorUI() end)
+end
+
+local rivalsPresets = {
+    { name = "Rivals",  size = 8,  gap = 4, thick = 2, dot = true,  dotSize = 2, ring = false, ringSize = 28, tShape = false, rot = 0,  dyn = false },
+    { name = "Точка",   size = 0,  gap = 0, thick = 2, dot = true,  dotSize = 4, ring = false, ringSize = 24, tShape = false, rot = 0,  dyn = false },
+    { name = "Крест",   size = 12, gap = 2, thick = 2, dot = false, dotSize = 2, ring = false, ringSize = 28, tShape = false, rot = 0,  dyn = false },
+    { name = "T-Shape", size = 9,  gap = 4, thick = 2, dot = true,  dotSize = 2, ring = false, ringSize = 28, tShape = true,  rot = 0,  dyn = false },
+    { name = "Круг",    size = 4,  gap = 5, thick = 2, dot = true,  dotSize = 2, ring = true,  ringSize = 28, tShape = false, rot = 0,  dyn = false },
+    { name = "X-Прицел",size = 9,  gap = 4, thick = 2, dot = false, dotSize = 2, ring = false, ringSize = 28, tShape = false, rot = 45, dyn = false },
+    { name = "Снайпер", size = 18, gap = 6, thick = 1, dot = true,  dotSize = 2, ring = true,  ringSize = 44, tShape = false, rot = 0,  dyn = false },
+    { name = "Сброс",   reset = true },
+}
+
+for _, p in ipairs(rivalsPresets) do
+    local b = Instance.new("TextButton")
+    b.BackgroundColor3 = p.reset and Color3.fromRGB(48, 26, 28) or THEME.Card; b.BorderSizePixel = 0
+    b.Text = p.name; b.TextColor3 = p.reset and Color3.fromRGB(255, 165, 175) or THEME.Text
+    b.Font = Enum.Font.GothamBold; b.TextSize = 10; b.AutoButtonColor = false; b.Parent = presetGrid
+    round(b, 3); stroke(b, p.reset and Color3.fromRGB(120, 48, 56) or THEME.Stroke, 1, 0.2)
+    b.Activated:Connect(function()
+        if p.reset then
+            chState.color = CH_PALETTE[1]; chState.alpha = 0; chState.outline = true
+            chState.size, chState.gap, chState.thick = 8, 4, 2
+            chState.dot, chState.dotSize, chState.ring, chState.ringSize = true, 2, false, 28
+            chState.tShape, chState.rotation, chState.dynamic = false, 0, false
+        else
+            chState.enabled = true; chState.size, chState.gap, chState.thick = p.size, p.gap, p.thick
+            chState.dot, chState.dotSize = p.dot, p.dotSize; chState.ring, chState.ringSize = p.ring, p.ringSize
+            chState.tShape, chState.rotation, chState.dynamic = p.tShape, p.rot, p.dyn
+        end
+        syncEditorUI()
+    end)
+end
+
+-- ============================================================
+-- CONFIGS TAB PAGE
+-- ============================================================
+local cfgPage = Instance.new("Frame")
+cfgPage.Name = "ConfigsPage"
+cfgPage.Size = UDim2.new(1, -60, 1, -74)
+cfgPage.Position = UDim2.fromOffset(53, 50)
+cfgPage.BackgroundTransparency = 1
+cfgPage.Visible = false
+cfgPage.Parent = holder
+
+local cfgTop = Instance.new("Frame")
+cfgTop.Size = UDim2.new(1, 0, 0, 38)
+cfgTop.BackgroundColor3 = THEME.Section; cfgTop.BorderSizePixel = 0; cfgTop.Parent = cfgPage
+round(cfgTop, 5); stroke(cfgTop, THEME.Stroke, 1, 0.1)
+
+local cfgInput = Instance.new("TextBox")
+cfgInput.Size = UDim2.new(1, -184, 0, 24); cfgInput.Position = UDim2.fromOffset(7, 7)
+cfgInput.BackgroundColor3 = THEME.BG; cfgInput.BorderSizePixel = 0
+cfgInput.PlaceholderText = "Имя конфига (lat/num)..."
+cfgInput.PlaceholderColor3 = THEME.SubText; cfgInput.Text = ""; cfgInput.TextColor3 = THEME.Text
+cfgInput.Font = Enum.Font.Gotham; cfgInput.TextSize = 11; cfgInput.TextXAlignment = Enum.TextXAlignment.Left
+cfgInput.ClearTextOnFocus = false; cfgInput.Parent = cfgTop; round(cfgInput, 4); stroke(cfgInput, THEME.Stroke, 1, 0.15)
+local cfgInputPad = Instance.new("UIPadding"); cfgInputPad.PaddingLeft = UDim.new(0, 7); cfgInputPad.Parent = cfgInput
+
+local cfgSaveBtn = Instance.new("TextButton")
+cfgSaveBtn.Size = UDim2.fromOffset(66, 24); cfgSaveBtn.Position = UDim2.new(1, -170, 0, 7)
+cfgSaveBtn.BackgroundColor3 = THEME.Accent; cfgSaveBtn.BorderSizePixel = 0
+cfgSaveBtn.Text = "Save"; cfgSaveBtn.TextColor3 = Color3.fromRGB(14, 14, 16)
+cfgSaveBtn.Font = Enum.Font.GothamBold; cfgSaveBtn.TextSize = 10; cfgSaveBtn.AutoButtonColor = false
+cfgSaveBtn.Parent = cfgTop; round(cfgSaveBtn, 4)
+
+local cfgAutoBtn = Instance.new("TextButton")
+cfgAutoBtn.Size = UDim2.fromOffset(92, 24); cfgAutoBtn.Position = UDim2.new(1, -98, 0, 7)
+cfgAutoBtn.BackgroundColor3 = THEME.Card; cfgAutoBtn.BorderSizePixel = 0
+cfgAutoBtn.Text = "Autoload: OFF"; cfgAutoBtn.TextColor3 = THEME.SubText
+cfgAutoBtn.Font = Enum.Font.GothamBold; cfgAutoBtn.TextSize = 10; cfgAutoBtn.AutoButtonColor = false
+cfgAutoBtn.Parent = cfgTop; round(cfgAutoBtn, 4)
+local cfgAutoStroke = stroke(cfgAutoBtn, THEME.Stroke, 1, 0.2)
+
+onThemeChange(function()
+    cfgSaveBtn.BackgroundColor3 = THEME.Accent
+    if autoloadEnabled then cfgAutoBtn.BackgroundColor3 = THEME.Accent; cfgAutoStroke.Color = THEME.Accent end
+end)
+
+local cfgStatus = Instance.new("TextLabel")
+cfgStatus.Size = UDim2.new(1, 0, 0, 16); cfgStatus.Position = UDim2.fromOffset(2, 42)
+cfgStatus.BackgroundTransparency = 1; cfgStatus.Text = "Папка: ExtazyConfigs/"
+cfgStatus.TextColor3 = THEME.SubText; cfgStatus.Font = Enum.Font.Gotham; cfgStatus.TextSize = 10
+cfgStatus.TextXAlignment = Enum.TextXAlignment.Left; cfgStatus.Parent = cfgPage
+
+local cfgList = Instance.new("ScrollingFrame")
+cfgList.Size = UDim2.new(1, 0, 1, -62); cfgList.Position = UDim2.fromOffset(0, 61)
+cfgList.BackgroundColor3 = THEME.Section; cfgList.BorderSizePixel = 0
+cfgList.ScrollBarThickness = 2; cfgList.ScrollBarImageColor3 = THEME.Accent
+cfgList.AutomaticCanvasSize = Enum.AutomaticSize.Y; cfgList.CanvasSize = UDim2.new(0, 0, 0, 0)
+cfgList.Parent = cfgPage; round(cfgList, 5); stroke(cfgList, THEME.Stroke, 1, 0.1)
+
+local cfgListPad = Instance.new("UIPadding")
+cfgListPad.PaddingTop = UDim.new(0, 6); cfgListPad.PaddingBottom = UDim.new(0, 6)
+cfgListPad.PaddingLeft = UDim.new(0, 6); cfgListPad.PaddingRight = UDim.new(0, 6); cfgListPad.Parent = cfgList
+
+local cfgListLayout = Instance.new("UIListLayout")
+cfgListLayout.Padding = UDim.new(0, 4); cfgListLayout.SortOrder = Enum.SortOrder.LayoutOrder; cfgListLayout.Parent = cfgList
+onThemeChange(function() cfgList.ScrollBarImageColor3 = THEME.Accent end)
+
+-- BOTTOM STATUS BAR
 local bottomBar = Instance.new("Frame")
-bottomBar.Size = UDim2.new(1, 0, 0, 24)
-bottomBar.Position = UDim2.new(0, 0, 1, -24)
-bottomBar.BackgroundColor3 = THEME.Sidebar
-bottomBar.BorderSizePixel = 0
-bottomBar.Parent = holder
+bottomBar.Size = UDim2.new(1, 0, 0, 20); bottomBar.Position = UDim2.new(0, 0, 1, -20)
+bottomBar.BackgroundColor3 = THEME.Sidebar; bottomBar.BorderSizePixel = 0; bottomBar.Parent = holder
 
 local bottomDivider = Instance.new("Frame")
-bottomDivider.Size = UDim2.new(1, 0, 0, 1)
-bottomDivider.BackgroundColor3 = THEME.Stroke
-bottomDivider.BorderSizePixel = 0
-bottomDivider.Parent = bottomBar
+bottomDivider.Size = UDim2.new(1, 0, 0, 1); bottomDivider.BackgroundColor3 = THEME.Stroke
+bottomDivider.BorderSizePixel = 0; bottomDivider.Parent = bottomBar
 
 local footer = Instance.new("TextLabel")
-footer.Size = UDim2.new(1, -16, 1, 0)
-footer.Position = UDim2.fromOffset(8, 0)
-footer.BackgroundTransparency = 1
-footer.TextColor3 = THEME.SubText
-footer.Font = Enum.Font.Gotham
-footer.TextSize = 10
-footer.TextXAlignment = Enum.TextXAlignment.Center
-footer.Parent = bottomBar
+footer.Size = UDim2.new(1, -12, 1, 0); footer.Position = UDim2.fromOffset(6, 0)
+footer.BackgroundTransparency = 1; footer.TextColor3 = THEME.SubText
+footer.Font = Enum.Font.Gotham; footer.TextSize = 10; footer.TextXAlignment = Enum.TextXAlignment.Center; footer.Parent = bottomBar
 
 local function updateFooter()
-    footer.Text = string.format("Extazy v2.0 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — ресет", MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, RESET_KEY.Name)
+    footer.Text = string.format("Extazy v2.1 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — ресет", MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, RESET_KEY.Name)
 end
 updateFooter()
 
--- FLOATING SETTINGS PANEL (YELLOW SLIDERS LIKE SCREENSHOT)
+-- FLOATING SETTINGS PANEL
 local settingsPanel = Instance.new("Frame")
 settingsPanel.Name = "SettingsPopup"
 settingsPanel.AnchorPoint = Vector2.new(0, 0.5)
-settingsPanel.Size = UDim2.fromOffset(232, 240)
-settingsPanel.Position = UDim2.new(0.5, 336, 0.5, 0)
-settingsPanel.BackgroundColor3 = THEME.BG
-settingsPanel.BorderSizePixel = 0
-settingsPanel.Visible = false
-settingsPanel.Parent = gui
-round(settingsPanel, 8)
-local setPanelStroke = stroke(settingsPanel, THEME.Stroke, 1.2, 0)
+settingsPanel.Size = UDim2.fromOffset(216, 220)
+settingsPanel.Position = UDim2.new(0.5, 318, 0.5, 0)
+settingsPanel.BackgroundColor3 = THEME.BG; settingsPanel.BorderSizePixel = 0
+settingsPanel.Visible = false; settingsPanel.Parent = gui; round(settingsPanel, 6); stroke(settingsPanel, THEME.Stroke, 1.1, 0)
 
-local setScale = Instance.new("UIScale")
-setScale.Parent = settingsPanel
+local setScale = Instance.new("UIScale"); setScale.Parent = settingsPanel
 connect(RunService.RenderStepped, function()
     local cam = workspace.CurrentCamera
-    if cam then
-        local base = math.min(1, (cam.ViewportSize.X - 20) / 670, (cam.ViewportSize.Y - 20) / 465)
-        setScale.Scale = math.clamp(base * UI_SCALE_MULT, 0.5, 1.35)
-    end
+    if cam then setScale.Scale = math.clamp(math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 440) * UI_SCALE_MULT, 0.5, 1.35) end
 end)
 
 local setHeader = Instance.new("Frame")
-setHeader.Size = UDim2.new(1, 0, 0, 34)
-setHeader.BackgroundColor3 = THEME.Sidebar
-setHeader.BorderSizePixel = 0
-setHeader.Parent = settingsPanel
-round(setHeader, 8)
+setHeader.Size = UDim2.new(1, 0, 0, 28); setHeader.BackgroundColor3 = THEME.Sidebar
+setHeader.BorderSizePixel = 0; setHeader.Parent = settingsPanel; round(setHeader, 6)
 
 local setHeaderLine = Instance.new("Frame")
-setHeaderLine.Size = UDim2.new(1, 0, 0, 1)
-setHeaderLine.Position = UDim2.new(0, 0, 1, -1)
-setHeaderLine.BackgroundColor3 = THEME.Stroke
-setHeaderLine.BorderSizePixel = 0
-setHeaderLine.Parent = setHeader
+setHeaderLine.Size = UDim2.new(1, 0, 0, 1); setHeaderLine.Position = UDim2.new(0, 0, 1, -1)
+setHeaderLine.BackgroundColor3 = THEME.Stroke; setHeaderLine.BorderSizePixel = 0; setHeaderLine.Parent = setHeader
 
 local setTitle = Instance.new("TextLabel")
-setTitle.Size = UDim2.new(1, -40, 1, 0)
-setTitle.Position = UDim2.fromOffset(12, 0)
-setTitle.BackgroundTransparency = 1
-setTitle.Text = "⚙  Настройки"
-setTitle.TextColor3 = THEME.Accent
-setTitle.Font = Enum.Font.GothamBold
-setTitle.TextSize = 12
-setTitle.TextXAlignment = Enum.TextXAlignment.Left
-setTitle.Parent = setHeader
+setTitle.Size = UDim2.new(1, -34, 1, 0); setTitle.Position = UDim2.fromOffset(10, 0)
+setTitle.BackgroundTransparency = 1; setTitle.Text = "⚙ Настройки"; setTitle.TextColor3 = THEME.Accent
+setTitle.Font = Enum.Font.GothamBold; setTitle.TextSize = 11; setTitle.TextXAlignment = Enum.TextXAlignment.Left; setTitle.Parent = setHeader
 
 local setClose = Instance.new("TextButton")
-setClose.Size = UDim2.fromOffset(24, 24)
-setClose.Position = UDim2.new(1, -28, 0.5, -12)
-setClose.BackgroundTransparency = 1
-setClose.Text = "×"
-setClose.TextColor3 = THEME.SubText
-setClose.Font = Enum.Font.GothamBold
-setClose.TextSize = 16
-setClose.Parent = setHeader
+setClose.Size = UDim2.fromOffset(22, 22); setClose.Position = UDim2.new(1, -24, 0.5, -11)
+setClose.BackgroundTransparency = 1; setClose.Text = "×"; setClose.TextColor3 = THEME.SubText
+setClose.Font = Enum.Font.GothamBold; setClose.TextSize = 14; setClose.Parent = setHeader
 
-local function closeSettingsPanel()
-    settingsPanel.Visible = false
-end
+local function closeSettingsPanel() settingsPanel.Visible = false end
 setClose.Activated:Connect(closeSettingsPanel)
 
 local setBody = Instance.new("ScrollingFrame")
-setBody.Size = UDim2.new(1, -16, 1, -44)
-setBody.Position = UDim2.fromOffset(8, 38)
-setBody.BackgroundTransparency = 1
-setBody.BorderSizePixel = 0
-setBody.ScrollBarThickness = 2
-setBody.ScrollBarImageColor3 = THEME.Accent
-setBody.AutomaticCanvasSize = Enum.AutomaticSize.Y
-setBody.CanvasSize = UDim2.new(0, 0, 0, 0)
-setBody.Parent = settingsPanel
-
-onThemeChange(function()
-    setTitle.TextColor3 = THEME.Accent
-    setBody.ScrollBarImageColor3 = THEME.Accent
-end)
+setBody.Size = UDim2.new(1, -12, 1, -36); setBody.Position = UDim2.fromOffset(6, 32)
+setBody.BackgroundTransparency = 1; setBody.BorderSizePixel = 0
+setBody.ScrollBarThickness = 2; setBody.ScrollBarImageColor3 = THEME.Accent
+setBody.AutomaticCanvasSize = Enum.AutomaticSize.Y; setBody.CanvasSize = UDim2.new(0, 0, 0, 0); setBody.Parent = settingsPanel
+onThemeChange(function() setTitle.TextColor3 = THEME.Accent; setBody.ScrollBarImageColor3 = THEME.Accent end)
 
 local setLayout = Instance.new("UIListLayout")
-setLayout.Padding = UDim.new(0, 7)
-setLayout.SortOrder = Enum.SortOrder.LayoutOrder
-setLayout.Parent = setBody
+setLayout.Padding = UDim.new(0, 4); setLayout.SortOrder = Enum.SortOrder.LayoutOrder; setLayout.Parent = setBody
 
 -- DRAGGING
 local function makeDraggable(dragHandle, targetFrame)
@@ -632,79 +910,36 @@ end
 makeDraggable(topBar, holder)
 makeDraggable(setHeader, settingsPanel)
 
--- SETTINGS BUILDERS (FULL-FILL ACCENT SLIDERS LIKE SCREENSHOT)
+-- SETTINGS BUILDERS
 local function clearSettings()
-    for _, child in ipairs(setBody:GetChildren()) do
-        if not child:IsA("UIListLayout") then child:Destroy() end
-    end
+    for _, child in ipairs(setBody:GetChildren()) do if not child:IsA("UIListLayout") then child:Destroy() end end
 end
-
 local function openSettingsFor(moduleName, buildFn)
-    clearSettings()
-    setTitle.Text = "⚙  " .. moduleName
-    local totalHeight = buildFn(setBody) or 140
-    settingsPanel.Size = UDim2.fromOffset(232, math.clamp(totalHeight + 48, 96, 360))
-    settingsPanel.Position = UDim2.new(
-        holder.Position.X.Scale, holder.Position.X.Offset - 336 - 242,
-        holder.Position.Y.Scale, holder.Position.Y.Offset
-    )
+    clearSettings(); setTitle.Text = "⚙ " .. moduleName
+    local totalHeight = buildFn(setBody) or 100
+    settingsPanel.Size = UDim2.fromOffset(216, math.clamp(totalHeight + 42, 74, 330))
+    settingsPanel.Position = UDim2.new(holder.Position.X.Scale, holder.Position.X.Offset - 318 - 224, holder.Position.Y.Scale, holder.Position.Y.Offset)
     settingsPanel.Visible = true
 end
-
 local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, step, onChange)
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 26)
-    frame.BackgroundColor3 = THEME.Card
-    frame.BorderSizePixel = 0
-    frame.ClipsDescendants = true
-    frame.Parent = parent
-    round(frame, 4)
-    stroke(frame, THEME.Stroke, 1, 0.25)
-
-    local fill = Instance.new("Frame")
-    fill.BackgroundColor3 = THEME.Accent
-    fill.BorderSizePixel = 0
-    fill.Size = UDim2.fromScale(0, 1)
-    fill.Parent = frame
-    round(fill, 4)
-
-    local textLbl = Instance.new("TextLabel")
-    textLbl.Size = UDim2.fromScale(1, 1)
-    textLbl.BackgroundTransparency = 1
-    textLbl.Text = labelText .. ": " .. tostring(currentVal)
-    textLbl.TextColor3 = Color3.fromRGB(16, 16, 18)
-    textLbl.TextStrokeTransparency = 0.78
-    textLbl.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
-    textLbl.Font = Enum.Font.GothamBold
-    textLbl.TextSize = 11
-    textLbl.ZIndex = 3
-    textLbl.Parent = frame
-
-    local hit = Instance.new("TextButton")
-    hit.Size = UDim2.fromScale(1, 1)
-    hit.BackgroundTransparency = 1
-    hit.Text = ""
-    hit.ZIndex = 4
-    hit.Parent = frame
-
+    frame.Size = UDim2.new(1, 0, 0, 20); frame.BackgroundColor3 = THEME.Card; frame.BorderSizePixel = 0
+    frame.ClipsDescendants = true; frame.Parent = parent; round(frame, 3); stroke(frame, THEME.Stroke, 1, 0.25)
+    local fill = Instance.new("Frame"); fill.BackgroundColor3 = THEME.Accent; fill.BorderSizePixel = 0; fill.Size = UDim2.fromScale(0, 1); fill.Parent = frame; round(fill, 3)
+    local textLbl = Instance.new("TextLabel"); textLbl.Size = UDim2.fromScale(1, 1); textLbl.BackgroundTransparency = 1; textLbl.Font = Enum.Font.GothamBold; textLbl.TextSize = 10; textLbl.ZIndex = 3; textLbl.Parent = frame
+    local hit = Instance.new("TextButton"); hit.Size = UDim2.fromScale(1, 1); hit.BackgroundTransparency = 1; hit.Text = ""; hit.ZIndex = 4; hit.Parent = frame
     local function update(v)
-        local snapped = math.floor((v - minVal) / step + 0.5) * step + minVal
-        snapped = math.clamp(snapped, minVal, maxVal)
+        local snapped = math.clamp(math.floor((v - minVal) / step + 0.5) * step + minVal, minVal, maxVal)
         local t = (snapped - minVal) / (maxVal - minVal)
         fill.Size = UDim2.fromScale(t, 1)
-        local valStr = step < 1 and string.format("%.2f", snapped) or tostring(snapped)
-        textLbl.Text = labelText .. ": " .. valStr
+        textLbl.Text = labelText .. ": " .. (step < 1 and string.format("%.2f", snapped) or tostring(snapped))
         textLbl.TextColor3 = (t > 0.45) and Color3.fromRGB(16, 16, 18) or THEME.Text
-        textLbl.TextStrokeTransparency = (t > 0.45) and 0.85 or 1
         onChange(snapped)
     end
-
     local function slide(x)
         if frame.AbsoluteSize.X <= 0 then return end
-        local t = math.clamp((x - frame.AbsolutePosition.X) / frame.AbsoluteSize.X, 0, 1)
-        update(minVal + t * (maxVal - minVal))
+        update(minVal + math.clamp((x - frame.AbsolutePosition.X) / frame.AbsoluteSize.X, 0, 1) * (maxVal - minVal))
     end
-
     local drag
     connect(hit.InputBegan, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then drag = "mouse"; slide(input.Position.X)
@@ -718,31 +953,22 @@ local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, s
     end)
     update(currentVal)
 end
-
 local function addSettingModeList(parent, items, selectedId, onSelect)
     local buttons = {}
     for i = 0, #items do
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, 0, 0, 26)
-        b.BackgroundColor3 = (i == selectedId) and THEME.Accent or THEME.Card
-        b.BorderSizePixel = 0
-        b.Text = items[i]
-        b.TextColor3 = (i == selectedId) and Color3.fromRGB(14, 14, 16) or THEME.Text
-        b.Font = Enum.Font.GothamSemibold
-        b.TextSize = 11
-        b.AutoButtonColor = false
-        b.Parent = parent
-        round(b, 4)
-        local s = stroke(b, (i == selectedId) and THEME.Accent or THEME.Stroke, 1, 0.25)
-
+        b.Size = UDim2.new(1, 0, 0, 22); b.BackgroundColor3 = (i == selectedId) and THEME.Accent or THEME.Card
+        b.BorderSizePixel = 0; b.Text = items[i]; b.TextColor3 = (i == selectedId) and Color3.fromRGB(14, 14, 16) or THEME.Text
+        b.Font = Enum.Font.GothamSemibold; b.TextSize = 10; b.AutoButtonColor = false; b.Parent = parent
+        round(b, 3); local s = stroke(b, (i == selectedId) and THEME.Accent or THEME.Stroke, 1, 0.25)
         buttons[i] = {btn = b, stroke = s}
         b.Activated:Connect(function()
             selectedId = i
             for id, data in pairs(buttons) do
-                local active = (id == selectedId)
-                data.btn.BackgroundColor3 = active and THEME.Accent or THEME.Card
-                data.btn.TextColor3 = active and Color3.fromRGB(14, 14, 16) or THEME.Text
-                data.stroke.Color = active and THEME.Accent or THEME.Stroke
+                local act = (id == selectedId)
+                data.btn.BackgroundColor3 = act and THEME.Accent or THEME.Card
+                data.btn.TextColor3 = act and Color3.fromRGB(14, 14, 16) or THEME.Text
+                data.stroke.Color = act and THEME.Accent or THEME.Stroke
             end
             onSelect(i)
         end)
@@ -777,12 +1003,8 @@ local origBrightness, origClockTime, origGlobalShadows, origAmbient, origOutdoor
 local fullbrightEnabled = false
 local function setFullbright(on)
     fullbrightEnabled = on
-    if on then
-        Lighting.Brightness, Lighting.GlobalShadows = 2.5, false
-        Lighting.Ambient, Lighting.OutdoorAmbient = Color3.fromRGB(185, 185, 195), Color3.fromRGB(185, 185, 195)
-    else
-        Lighting.Brightness, Lighting.GlobalShadows, Lighting.Ambient, Lighting.OutdoorAmbient = origBrightness, origGlobalShadows, origAmbient, origOutdoorAmbient
-    end
+    if on then Lighting.Brightness, Lighting.GlobalShadows = 2.5, false; Lighting.Ambient, Lighting.OutdoorAmbient = Color3.fromRGB(185, 185, 195), Color3.fromRGB(185, 185, 195)
+    else Lighting.Brightness, Lighting.GlobalShadows, Lighting.Ambient, Lighting.OutdoorAmbient = origBrightness, origGlobalShadows, origAmbient, origOutdoorAmbient end
 end
 
 local espEnabled, espColorId, espColor, espHighlights = false, 1, COLOR_VALUES[1], {}
@@ -798,9 +1020,7 @@ end
 local function clearESP()
     for _, hl in ipairs(espHighlights) do if hl and hl.Parent then hl:Destroy() end end
     table.clear(espHighlights)
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player and p.Character then local old = p.Character:FindFirstChild("VisualESP"); if old then old:Destroy() end end
-    end
+    for _, p in ipairs(Players:GetPlayers()) do if p ~= player and p.Character then local old = p.Character:FindFirstChild("VisualESP"); if old then old:Destroy() end end end
 end
 local function setESP(on)
     espEnabled = on; clearESP()
@@ -967,28 +1187,36 @@ end
 connect(player.Idled, function() if ANTI_AFK_ENABLED then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)
 
 -- ============================================================
--- MODULE & CATEGORY SYSTEM (ICON RAIL)
+-- MODULE & CATEGORY SYSTEM
 -- ============================================================
-local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Settings"}
-local categoryIcons = { Visual = "👁", Crosshair = "⊕", World = "◎", Player = "웃", Binds = "⌨", Themes = "✦", Settings = "⚙" }
+local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Configs", "Settings"}
+local categoryIcons = { Visual = "👁", Crosshair = "⊕", World = "◎", Player = "웃", Binds = "⌨", Themes = "✦", Configs = "💾", Settings = "⚙" }
 local categorySubs = {
     Visual = "Визуальные модули и камера",
-    Crosshair = "Формы и настройки прицела",
+    Crosshair = "Редактор прицела в стиле Rivals",
     World = "Мир, небо, туман и оптимизация",
     Player = "Движение, телепорт и HUD",
     Binds = "Назначение горячих клавиш",
     Themes = "Цветовые акценты Extazy",
+    Configs = "Сохранение, загрузка и автозагрузка",
     Settings = "Прозрачность, масштаб и сброс",
 }
 local activeCategory = "Visual"
-local navButtons = {}
-local modules = {}
+local navButtons, modules = {}, {}
+
+local refreshConfigList -- forward declaration
 
 local function refreshModules()
     local q = searchBox.Text:lower()
+    if activeCategory == "Crosshair" and q == "" then
+        content.Visible = false; cfgPage.Visible = false; chEditor.Visible = true; return
+    elseif activeCategory == "Configs" and q == "" then
+        content.Visible = false; chEditor.Visible = false; cfgPage.Visible = true; refreshConfigList(); return
+    end
+    chEditor.Visible = false; cfgPage.Visible = false; content.Visible = true
     for _, m in ipairs(modules) do
         local matchCat = (q ~= "") or (m.category == activeCategory)
-        local matchSearch = (q == "") or m.name:lower():find(q, 1, true) or m.desc:lower():find(q, 1, true)
+        local matchSearch = (q == "") or m.name:lower():find(q, 1, true)
         m.card.Visible = matchCat and matchSearch
     end
 end
@@ -998,8 +1226,7 @@ local function refreshNav()
     tabSub.Text = categorySubs[activeCategory] or ""
     for name, data in pairs(navButtons) do
         local isAct = (name == activeCategory)
-        data.indicator.Visible = isAct
-        data.indicator.BackgroundColor3 = THEME.Accent
+        data.indicator.Visible = isAct; data.indicator.BackgroundColor3 = THEME.Accent
         data.btn.TextColor3 = isAct and THEME.Accent or THEME.SubText
         data.btn.BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar
         data.btn.BackgroundTransparency = isAct and 0 or 1
@@ -1008,351 +1235,188 @@ end
 onThemeChange(refreshNav)
 
 for _, cat in ipairs(categories) do
-    local wrap = Instance.new("Frame")
-    wrap.Size = UDim2.new(1, 0, 0, 38)
-    wrap.BackgroundTransparency = 1
-    wrap.Parent = navList
-
+    local wrap = Instance.new("Frame"); wrap.Size = UDim2.new(1, 0, 0, 32); wrap.BackgroundTransparency = 1; wrap.Parent = navList
     local indicator = Instance.new("Frame")
-    indicator.Size = UDim2.fromOffset(3, 22)
-    indicator.Position = UDim2.new(0, 0, 0.5, -11)
-    indicator.BackgroundColor3 = THEME.Accent
-    indicator.BorderSizePixel = 0
-    indicator.Visible = (cat == activeCategory)
-    indicator.Parent = wrap
-    round(indicator, 3)
+    indicator.Size = UDim2.fromOffset(2, 18); indicator.Position = UDim2.new(0, 0, 0.5, -9)
+    indicator.BackgroundColor3 = THEME.Accent; indicator.BorderSizePixel = 0; indicator.Visible = (cat == activeCategory); indicator.Parent = wrap
+    round(indicator, 2)
 
     local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(36, 34)
-    b.Position = UDim2.new(0.5, -18, 0.5, -17)
+    b.Size = UDim2.fromOffset(30, 28); b.Position = UDim2.new(0.5, -15, 0.5, -14)
     b.BackgroundColor3 = (cat == activeCategory) and THEME.Card or THEME.Sidebar
     b.BackgroundTransparency = (cat == activeCategory) and 0 or 1
-    b.BorderSizePixel = 0
-    b.Text = categoryIcons[cat]
+    b.BorderSizePixel = 0; b.Text = categoryIcons[cat]
     b.TextColor3 = (cat == activeCategory) and THEME.Accent or THEME.SubText
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
-    b.AutoButtonColor = false
-    b.Parent = wrap
-    round(b, 6)
+    b.Font = Enum.Font.GothamBold; b.TextSize = 14; b.AutoButtonColor = false; b.Parent = wrap; round(b, 5)
 
     navButtons[cat] = { btn = b, indicator = indicator }
-    b.Activated:Connect(function()
-        activeCategory = cat; searchBox.Text = ""
-        refreshNav(); refreshModules()
-    end)
+    b.Activated:Connect(function() activeCategory = cat; searchBox.Text = ""; refreshNav(); refreshModules() end)
 end
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(refreshModules)
 
--- SECTION-STYLE CHECKBOX CARD (LIKE SCREENSHOT)
+-- COMPACT CHECKBOX ROW MODULE (LIKE SCREENSHOT)
 local function addModule(opts)
     local enabled = opts.defaultEnabled or false
-
     local card = Instance.new("TextButton")
-    card.BackgroundColor3 = THEME.Section
-    card.BorderSizePixel = 0
-    card.Text = ""
-    card.AutoButtonColor = false
-    card.Parent = content
-    round(card, 6)
-    local s = stroke(card, enabled and THEME.Accent or THEME.Stroke, 1, enabled and 0.25 or 0.1)
+    card.BackgroundColor3 = THEME.Section; card.BorderSizePixel = 0; card.Text = ""; card.AutoButtonColor = false; card.Parent = content
+    round(card, 4); local s = stroke(card, enabled and THEME.Accent or THEME.Stroke, 1, enabled and 0.25 or 0.15)
 
     local box = Instance.new("Frame")
-    box.Size = UDim2.fromOffset(14, 14)
-    box.Position = UDim2.fromOffset(10, 11)
-    box.BackgroundColor3 = enabled and THEME.Accent or THEME.BG
-    box.BorderSizePixel = 0
-    box.Parent = card
-    round(box, 3)
-    local boxStroke = stroke(box, enabled and THEME.Accent or THEME.Stroke, 1, 0)
+    box.Size = UDim2.fromOffset(12, 12); box.Position = UDim2.new(0, 7, 0.5, -6)
+    box.BackgroundColor3 = enabled and THEME.Accent or THEME.BG; box.BorderSizePixel = 0; box.Parent = card
+    round(box, 2); local boxStroke = stroke(box, enabled and THEME.Accent or THEME.Stroke, 1, 0)
 
     local check = Instance.new("TextLabel")
-    check.Size = UDim2.fromScale(1, 1)
-    check.BackgroundTransparency = 1
-    check.Text = enabled and "✓" or ""
-    check.TextColor3 = Color3.fromRGB(14, 14, 16)
-    check.Font = Enum.Font.GothamBlack
-    check.TextSize = 11
-    check.Parent = box
+    check.Size = UDim2.fromScale(1, 1); check.BackgroundTransparency = 1; check.Text = enabled and "✓" or ""
+    check.TextColor3 = Color3.fromRGB(14, 14, 16); check.Font = Enum.Font.GothamBlack; check.TextSize = 9; check.Parent = box
 
     local nameLbl = Instance.new("TextLabel")
-    nameLbl.Size = UDim2.new(1, -60, 0, 18)
-    nameLbl.Position = UDim2.fromOffset(30, 9)
-    nameLbl.BackgroundTransparency = 1
-    nameLbl.Text = opts.name
-    nameLbl.TextColor3 = THEME.Text
-    nameLbl.Font = Enum.Font.GothamBold
-    nameLbl.TextSize = 12
-    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-    nameLbl.Parent = card
-
-    local descLbl = Instance.new("TextLabel")
-    descLbl.Size = UDim2.new(1, -20, 0, 16)
-    descLbl.Position = UDim2.fromOffset(10, 32)
-    descLbl.BackgroundTransparency = 1
-    descLbl.Text = opts.desc
-    descLbl.TextColor3 = THEME.SubText
-    descLbl.Font = Enum.Font.Gotham
-    descLbl.TextSize = 10
-    descLbl.TextXAlignment = Enum.TextXAlignment.Left
-    descLbl.TextTruncate = Enum.TextTruncate.AtEnd
-    descLbl.Parent = card
+    nameLbl.Size = UDim2.new(1, opts.settings and -50 or -28, 1, 0); nameLbl.Position = UDim2.fromOffset(25, 0); nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = opts.name; nameLbl.TextColor3 = THEME.Text; nameLbl.Font = Enum.Font.Gotham; nameLbl.TextSize = 11
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left; nameLbl.TextTruncate = Enum.TextTruncate.AtEnd; nameLbl.Parent = card
 
     local function setState(on, skipCallback)
         enabled = on
-        box.BackgroundColor3 = on and THEME.Accent or THEME.BG
-        boxStroke.Color = on and THEME.Accent or THEME.Stroke
-        check.Text = on and "✓" or ""
-        s.Color = on and THEME.Accent or THEME.Stroke
-        s.Transparency = on and 0.25 or 0.1
+        box.BackgroundColor3 = on and THEME.Accent or THEME.BG; boxStroke.Color = on and THEME.Accent or THEME.Stroke
+        check.Text = on and "✓" or ""; s.Color = on and THEME.Accent or THEME.Stroke; s.Transparency = on and 0.25 or 0.15
         if not skipCallback and opts.onToggle then opts.onToggle(on) end
     end
-
-    onThemeChange(function()
-        if enabled then
-            box.BackgroundColor3 = THEME.Accent
-            boxStroke.Color = THEME.Accent
-            s.Color = THEME.Accent
-        end
-    end)
+    onThemeChange(function() if enabled then box.BackgroundColor3 = THEME.Accent; boxStroke.Color = THEME.Accent; s.Color = THEME.Accent end end)
 
     if opts.settings then
         local gear = Instance.new("TextButton")
-        gear.Size = UDim2.fromOffset(22, 22)
-        gear.Position = UDim2.new(1, -26, 0, 7)
-        gear.BackgroundTransparency = 1
-        gear.Text = "▾"
-        gear.TextColor3 = THEME.SubText
-        gear.Font = Enum.Font.GothamBold
-        gear.TextSize = 13
-        gear.Parent = card
+        gear.Size = UDim2.fromOffset(20, 20); gear.Position = UDim2.new(1, -22, 0.5, -10); gear.BackgroundTransparency = 1
+        gear.Text = "▾"; gear.TextColor3 = THEME.SubText; gear.Font = Enum.Font.GothamBold; gear.TextSize = 12; gear.Parent = card
         gear.Activated:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         card.MouseButton2Click:Connect(function() openSettingsFor(opts.name, opts.settings) end)
     end
-
     card.Activated:Connect(function()
         if opts.customClick then opts.customClick()
         elseif opts.settings and not opts.onToggle then openSettingsFor(opts.name, opts.settings)
         else setState(not enabled) end
     end)
 
-    local mod = { name = opts.name, desc = opts.desc, category = opts.category, card = card, setState = setState, setDesc = function(t) descLbl.Text = t end, getState = function() return enabled end }
+    local mod = {
+        name = opts.name, category = opts.category, card = card,
+        setState = setState,
+        setDesc = function(t) nameLbl.Text = t end,
+        getState = function() return enabled end
+    }
     table.insert(modules, mod)
     return mod
 end
 
 -- ============================================================
--- VISUAL TAB
+-- VISUAL / WORLD / PLAYER / BINDS / THEMES / SETTINGS
 -- ============================================================
 local fovMod
-fovMod = addModule({
-    name = "FOV", desc = "Поле зрения: 70", category = "Visual",
-    onToggle = function(on) setFov(on and (currentFov == originalFov and 90 or currentFov) or originalFov); fovMod.setDesc("Поле зрения: " .. tostring(currentFov)) end,
-    settings = function(parent)
-        addSettingSlider(parent, "FOV", 30, 120, currentFov, 1, function(v) setFov(v); fovMod.setDesc("Поле зрения: " .. tostring(currentFov)); fovMod.setState(v ~= originalFov, true) end)
-        return 36
-    end
+fovMod = addModule({ name = "FOV: 70", category = "Visual",
+    onToggle = function(on) setFov(on and (currentFov == originalFov and 90 or currentFov) or originalFov); fovMod.setDesc("FOV: " .. tostring(currentFov)) end,
+    settings = function(parent) addSettingSlider(parent, "FOV", 30, 120, currentFov, 1, function(v) setFov(v); fovMod.setDesc("FOV: " .. tostring(currentFov)); fovMod.setState(v ~= originalFov, true) end); return 28 end
 })
 local palletMod
-palletMod = addModule({
-    name = "Паллета", desc = "Стиль: Оригинал", category = "Visual",
-    onToggle = function(on) applyPallet(on and (palletMode == 0 and 1 or palletMode) or 0); palletMod.setDesc("Стиль: " .. palletNames[palletMode]) end,
-    settings = function(parent)
-        addSettingModeList(parent, palletNames, palletMode, function(id) applyPallet(id); palletMod.setDesc("Стиль: " .. palletNames[id]); palletMod.setState(id ~= 0, true) end)
-        return (#palletNames + 1) * 34
-    end
+palletMod = addModule({ name = "Паллета: Оригинал", category = "Visual",
+    onToggle = function(on) applyPallet(on and (palletMode == 0 and 1 or palletMode) or 0); palletMod.setDesc("Паллета: " .. palletNames[palletMode]) end,
+    settings = function(parent) addSettingModeList(parent, palletNames, palletMode, function(id) applyPallet(id); palletMod.setDesc("Паллета: " .. palletNames[id]); palletMod.setState(id ~= 0, true) end); return (#palletNames + 1) * 26 end
 })
 local espMod
-espMod = addModule({
-    name = "ESP", desc = "Обводка: " .. COLOR_NAMES[espColorId], category = "Visual",
+espMod = addModule({ name = "ESP: " .. COLOR_NAMES[espColorId], category = "Visual",
     onToggle = function(on) setESP(on) end,
-    settings = function(parent)
-        addSettingModeList(parent, COLOR_NAMES, espColorId, function(id) espColorId = id; espColor = COLOR_VALUES[id]; espMod.setDesc("Обводка: " .. COLOR_NAMES[id]); if espEnabled then setESP(true) end end)
-        return (#COLOR_NAMES + 1) * 34
-    end
+    settings = function(parent) addSettingModeList(parent, COLOR_NAMES, espColorId, function(id) espColorId = id; espColor = COLOR_VALUES[id]; espMod.setDesc("ESP: " .. COLOR_NAMES[id]); if espEnabled then setESP(true) end end); return (#COLOR_NAMES + 1) * 26 end
 })
-local fbMod = addModule({ name = "Fullbright", desc = "Убирает темноту и тени", category = "Visual", onToggle = function(on) setFullbright(on) end })
+local fbMod = addModule({ name = "Fullbright", category = "Visual", onToggle = function(on) setFullbright(on) end })
 local ccMod
-ccMod = addModule({
-    name = "Цветокоррекция", desc = "Насыщ. и контраст", category = "Visual",
+ccMod = addModule({ name = "Цветокоррекция", category = "Visual",
     onToggle = function(on) colorCorrection.Enabled = on end,
     settings = function(parent)
         addSettingSlider(parent, "Saturation", -1, 2, colorCorrection.Saturation, 0.1, function(v) colorCorrection.Saturation = v; colorCorrection.Enabled = true; ccMod.setState(true, true) end)
         addSettingSlider(parent, "Contrast", -0.5, 1, colorCorrection.Contrast, 0.05, function(v) colorCorrection.Contrast = v; colorCorrection.Enabled = true; ccMod.setState(true, true) end)
-        return 70
+        return 52
     end
 })
-local camMod = addModule({ name = "3-е лицо", desc = "Переключение камеры (3)", category = "Visual", onToggle = function(on) if on ~= thirdPerson then switchCamera() end end })
+local camMod = addModule({ name = "3-е лицо (3)", category = "Visual", onToggle = function(on) if on ~= thirdPerson then switchCamera() end end })
 switchCameraCallback = function(isThird) camMod.setState(isThird, true) end
 
--- ============================================================
--- CROSSHAIR TAB
--- ============================================================
-local chToggleMod
-local chPresetMods = {}
-local chPresets = {
-    { id = 1, name = "Классический", desc = "Лучи + точка",       size = 8,  gap = 3, thick = 2, dot = true,  dotSize = 2, ring = false, ringSize = 26, dyn = false },
-    { id = 2, name = "Точка",        desc = "Минимум для аима",     size = 0,  gap = 0, thick = 2, dot = true,  dotSize = 4, ring = false, ringSize = 20, dyn = false },
-    { id = 3, name = "Крест",        desc = "Длинные лучи",        size = 14, gap = 2, thick = 2, dot = false, dotSize = 2, ring = false, ringSize = 26, dyn = false },
-    { id = 4, name = "Круг",         desc = "Кольцо + центр",       size = 5,  gap = 4, thick = 2, dot = true,  dotSize = 2, ring = true,  ringSize = 26, dyn = false },
-    { id = 5, name = "Снайпер",       desc = "Тонкое перекрестие",   size = 18, gap = 6, thick = 1, dot = true,  dotSize = 2, ring = true,  ringSize = 42, dyn = false },
-    { id = 6, name = "Динамика",     desc = "Разброс в движении",   size = 9,  gap = 4, thick = 2, dot = true,  dotSize = 2, ring = true,  ringSize = 28, dyn = true  },
-}
-local function syncCrosshairDesc()
-    if not chToggleMod then return end
-    local preset = chPresets[chPresetId] or chPresets[1]
-    chToggleMod.setDesc(string.format("%s • %s", preset.name, COLOR_NAMES[chColorId]))
-end
-local function applyCrosshairPreset(presetId, autoEnable)
-    local p = chPresets[presetId]; if not p then return end
-    chPresetId, chSize, chGap, chThick = p.id, p.size, p.gap, p.thick
-    chDotEnabled, chDotSize, chRingEnabled, chRingSize, chDynamic = p.dot, p.dotSize, p.ring, p.ringSize, p.dyn
-    updateCrosshair(); syncCrosshairDesc()
-    for i, m in ipairs(chPresetMods) do m.setState(i == presetId, true) end
-    if autoEnable and not crosshair.Visible and chToggleMod then chToggleMod.setState(true) end
-end
-
-chToggleMod = addModule({
-    name = "Включить прицел", desc = "Классический • Белый", category = "Crosshair",
-    onToggle = function(on) crosshair.Visible = on end,
-    settings = function(parent)
-        addSettingSlider(parent, "Size", 0, 26, chSize, 1, function(v) chSize = v; updateCrosshair() end)
-        addSettingSlider(parent, "Gap", 0, 18, chGap, 1, function(v) chGap = v; updateCrosshair() end)
-        addSettingSlider(parent, "Thick", 1, 6, chThick, 1, function(v) chThick = v; updateCrosshair() end)
-        addSettingSlider(parent, "Ring", 12, 64, chRingSize, 2, function(v) chRingSize = v; chRingEnabled = true; updateCrosshair() end)
-        addSettingSlider(parent, "Dot", 1, 10, chDotSize, 1, function(v) chDotSize = v; chDotEnabled = true; updateCrosshair() end)
-        addSettingSlider(parent, "Alpha", 0, 0.85, chAlpha, 0.05, function(v) chAlpha = v; updateCrosshair() end)
-        addSettingModeList(parent, COLOR_NAMES, chColorId, function(id) chColorId = id; chColor = COLOR_VALUES[id]; updateCrosshair(); syncCrosshairDesc() end)
-        return 204 + (#COLOR_NAMES + 1) * 34
-    end
-})
-for _, preset in ipairs(chPresets) do
-    chPresetMods[preset.id] = addModule({ name = preset.name, desc = preset.desc, category = "Crosshair", defaultEnabled = (preset.id == chPresetId), customClick = function() applyCrosshairPreset(preset.id, true) end })
-end
-local chRingMod = addModule({ name = "Круг / Кольцо", desc = "Внешнее кольцо", category = "Crosshair", defaultEnabled = chRingEnabled, onToggle = function(on) chRingEnabled = on; updateCrosshair() end })
-local chDotMod = addModule({ name = "Центр. точка", desc = "Точка по центру", category = "Crosshair", defaultEnabled = chDotEnabled, onToggle = function(on) chDotEnabled = on; updateCrosshair() end })
-local chOutlineMod = addModule({ name = "Обводка", desc = "Контур для читаемости", category = "Crosshair", defaultEnabled = chOutline, onToggle = function(on) chOutline = on; updateCrosshair() end })
-local chDynMod = addModule({ name = "Динамика", desc = "Разброс при беге и прыжке", category = "Crosshair", defaultEnabled = chDynamic, onToggle = function(on) chDynamic = on; updateCrosshair() end })
-addModule({
-    name = "Сброс прицела", desc = "Вернуть стандартный вид", category = "Crosshair",
-    customClick = function()
-        chColorId, chColor, chAlpha, chOutline = 0, COLOR_VALUES[0], 0, true
-        chOutlineMod.setState(true, true); applyCrosshairPreset(1, false)
-        chRingMod.setState(chRingEnabled, true); chDotMod.setState(chDotEnabled, true); chDynMod.setState(chDynamic, true)
-    end
-})
-
--- ============================================================
--- WORLD TAB
--- ============================================================
-local waterMod = addModule({ name = "Убрать море", desc = "Скрывает воду и волны", category = "World", onToggle = function(on) setNoWater(on) end })
-local fogMod = addModule({ name = "Убрать туман", desc = "Чистая видимость вдали", category = "World", onToggle = function(on) setNoFog(on) end })
-local fpsBoostMod = addModule({ name = "FPS Boost", desc = "Меньше лагов и теней", category = "World", onToggle = function(on) setFpsBoost(on) end })
+local waterMod = addModule({ name = "Убрать море", category = "World", onToggle = function(on) setNoWater(on) end })
+local fogMod = addModule({ name = "Убрать туман", category = "World", onToggle = function(on) setNoFog(on) end })
+local fpsBoostMod = addModule({ name = "FPS Boost", category = "World", onToggle = function(on) setFpsBoost(on) end })
 local timeMod
-timeMod = addModule({
-    name = "Время суток", desc = string.format("Час: %.1f", Lighting.ClockTime), category = "World",
-    onToggle = function(on) if not on then Lighting.ClockTime = origClockTime; timeMod.setDesc(string.format("Час: %.1f", origClockTime)) end end,
-    settings = function(parent)
-        addSettingSlider(parent, "Time", 0, 24, Lighting.ClockTime, 0.5, function(v) Lighting.ClockTime = v; timeMod.setDesc(string.format("Час: %.1f", v)); timeMod.setState(true, true) end)
-        return 36
-    end
+timeMod = addModule({ name = string.format("Время: %.1f", Lighting.ClockTime), category = "World",
+    onToggle = function(on) if not on then Lighting.ClockTime = origClockTime; timeMod.setDesc(string.format("Время: %.1f", origClockTime)) end end,
+    settings = function(parent) addSettingSlider(parent, "Time", 0, 24, Lighting.ClockTime, 0.5, function(v) Lighting.ClockTime = v; timeMod.setDesc(string.format("Время: %.1f", v)); timeMod.setState(true, true) end); return 28 end
 })
 local skyMod
-skyMod = addModule({
-    name = "Небо", desc = "Режим: Оригинал", category = "World",
-    onToggle = function(on) applySky(on and (skyMode == 0 and 1 or skyMode) or 0); skyMod.setDesc("Режим: " .. skyModes[skyMode]) end,
-    settings = function(parent)
-        addSettingModeList(parent, skyModes, skyMode, function(id) applySky(id); skyMod.setDesc("Режим: " .. skyModes[id]); skyMod.setState(id ~= 0, true) end)
-        return (#skyModes + 1) * 34
-    end
+skyMod = addModule({ name = "Небо: Оригинал", category = "World",
+    onToggle = function(on) applySky(on and (skyMode == 0 and 1 or skyMode) or 0); skyMod.setDesc("Небо: " .. skyModes[skyMode]) end,
+    settings = function(parent) addSettingModeList(parent, skyModes, skyMode, function(id) applySky(id); skyMod.setDesc("Небо: " .. skyModes[id]); skyMod.setState(id ~= 0, true) end); return (#skyModes + 1) * 26 end
 })
 
--- ============================================================
--- PLAYER TAB
--- ============================================================
-addModule({ name = "FPS / Ping", desc = "Счётчик в углу экрана", category = "Player", defaultEnabled = true, onToggle = function(on) statsHud.Visible = on end })
-local cursorMod = addModule({ name = "Курсор", desc = "Свободный курсор (V)", category = "Player", onToggle = function(on) setCursor(on) end })
+addModule({ name = "FPS / Ping HUD", category = "Player", defaultEnabled = true, onToggle = function(on) statsHud.Visible = on end })
+local cursorMod = addModule({ name = "Курсор (V)", category = "Player", onToggle = function(on) setCursor(on) end })
 cursorCallback = function(isFree) cursorMod.setState(isFree, true) end
 local tpMod
-tpMod = addModule({
-    name = "Телепорт", desc = string.format("Клавиша %s  •  %.2fs", TELEPORT_KEY.Name, TELEPORT_DURATION), category = "Player",
-    settings = function(parent)
-        addSettingSlider(parent, "Duration", 0.1, 1.5, TELEPORT_DURATION, 0.05, function(v) TELEPORT_DURATION = v; tpMod.setDesc(string.format("Клавиша %s  •  %.2fs", TELEPORT_KEY.Name, v)) end)
-        return 36
-    end
+tpMod = addModule({ name = string.format("Телепорт (%s)", TELEPORT_KEY.Name), category = "Player",
+    settings = function(parent) addSettingSlider(parent, "Duration", 0.1, 1.5, TELEPORT_DURATION, 0.05, function(v) TELEPORT_DURATION = v end); return 28 end
 })
-addModule({ name = "Anti-AFK", desc = "Защита от кика за АФК", category = "Player", onToggle = function(on) ANTI_AFK_ENABLED = on end })
+addModule({ name = "Anti-AFK", category = "Player", onToggle = function(on) ANTI_AFK_ENABLED = on end })
 local wsValue = 16
 local wsMod
-wsMod = addModule({
-    name = "Скорость", desc = "WalkSpeed: 16", category = "Player",
+wsMod = addModule({ name = "WalkSpeed: 16", category = "Player",
     onToggle = function(on) local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = on and wsValue or 16 end end,
-    settings = function(parent)
-        addSettingSlider(parent, "WalkSpeed", 16, 120, wsValue, 2, function(v) wsValue = v; wsMod.setDesc("WalkSpeed: " .. v); local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h and wsMod.getState() then h.WalkSpeed = v end end)
-        return 36
-    end
+    settings = function(parent) addSettingSlider(parent, "WalkSpeed", 16, 120, wsValue, 2, function(v) wsValue = v; wsMod.setDesc("WalkSpeed: " .. v); local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h and wsMod.getState() then h.WalkSpeed = v end end); return 28 end
 })
 local function resetCharacter() local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h and h.Health > 0 then h.Health = 0 end end
-local resetMod = addModule({ name = "Ресет", desc = "Быстрый респавн (T)", category = "Player", customClick = resetCharacter })
+local resetMod = addModule({ name = "Ресет (T)", category = "Player", customClick = resetCharacter })
 
--- ============================================================
--- BINDS TAB
--- ============================================================
 local waitingForBind = nil
-local function registerBind(name, getKey, setKey, onUpdate)
+local function registerBind(label, getKey, setKey, onUpdate)
     local bMod
-    bMod = addModule({
-        name = name, desc = "Клавиша: " .. getKey().Name, category = "Binds",
+    bMod = addModule({ name = label .. ": " .. getKey().Name, category = "Binds",
         customClick = function()
             if waitingForBind then
-                waitingForBind.mod.setState(false, true); waitingForBind.mod.setDesc("Клавиша: " .. waitingForBind.getKey().Name)
+                waitingForBind.mod.setState(false, true); waitingForBind.mod.setDesc(waitingForBind.label .. ": " .. waitingForBind.getKey().Name)
                 if waitingForBind.mod == bMod then waitingForBind = nil; return end
             end
-            waitingForBind = { mod = bMod, getKey = getKey, setKey = setKey, onUpdate = onUpdate }
-            bMod.setState(true, true); bMod.setDesc("Нажми клавишу... (Esc — отмена)")
+            waitingForBind = { mod = bMod, label = label, getKey = getKey, setKey = setKey, onUpdate = onUpdate }
+            bMod.setState(true, true); bMod.setDesc(label .. ": ...")
         end
     })
 end
 registerBind("Меню", function() return MENU_KEY end, function(k) MENU_KEY = k end, updateFooter)
-registerBind("Курсор", function() return CURSOR_KEY end, function(k) CURSOR_KEY = k end, function() cursorMod.setDesc("Свободный курсор (" .. CURSOR_KEY.Name .. ")"); updateFooter() end)
-registerBind("3-е лицо", function() return CAMERA_KEY end, function(k) CAMERA_KEY = k end, function() camMod.setDesc("Переключение камеры (" .. CAMERA_KEY.Name .. ")"); updateFooter() end)
-registerBind("Телепорт", function() return TELEPORT_KEY end, function(k) TELEPORT_KEY = k end, function() tpMod.setDesc(string.format("Клавиша %s  •  %.2fs", TELEPORT_KEY.Name, TELEPORT_DURATION)); updateFooter() end)
-registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, function() resetMod.setDesc("Быстрый респавн (" .. RESET_KEY.Name .. ")"); updateFooter() end)
+registerBind("Курсор", function() return CURSOR_KEY end, function(k) CURSOR_KEY = k end, function() cursorMod.setDesc("Курсор (" .. CURSOR_KEY.Name .. ")"); updateFooter() end)
+registerBind("3-е лицо", function() return CAMERA_KEY end, function(k) CAMERA_KEY = k end, function() camMod.setDesc("3-е лицо (" .. CAMERA_KEY.Name .. ")"); updateFooter() end)
+registerBind("Телепорт", function() return TELEPORT_KEY end, function(k) TELEPORT_KEY = k end, function() tpMod.setDesc("Телепорт (" .. TELEPORT_KEY.Name .. ")"); updateFooter() end)
+registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, function() resetMod.setDesc("Ресет (" .. RESET_KEY.Name .. ")"); updateFooter() end)
 registerBind("ESP", function() return ESP_KEY end, function(k) ESP_KEY = k end)
 registerBind("Прицел", function() return CROSSHAIR_KEY end, function(k) CROSSHAIR_KEY = k end)
 registerBind("Fullbright", function() return FULLBRIGHT_KEY end, function(k) FULLBRIGHT_KEY = k end)
 
--- ============================================================
--- THEMES TAB
--- ============================================================
 local themeMods = {}
 local function applyTheme(idx)
+    currentThemeIdx = idx
     local preset = THEME_PRESETS[idx]
     THEME.Accent, THEME.AccentDark, THEME.AccentGlow = preset.Accent, preset.Dark, preset.Glow
     for i, m in ipairs(themeMods) do m.setState(i == idx, true) end
     for _, fn in ipairs(themeListeners) do fn() end
 end
 for idx, preset in ipairs(THEME_PRESETS) do
-    themeMods[idx] = addModule({ name = preset.Name, desc = "Акцент меню", category = "Themes", defaultEnabled = (idx == 1), customClick = function() applyTheme(idx) end })
+    themeMods[idx] = addModule({ name = preset.Name, category = "Themes", defaultEnabled = (idx == 1), customClick = function() applyTheme(idx) end })
 end
 
--- ============================================================
--- SETTINGS TAB
--- ============================================================
 local function resetAllFeatures()
-    setFov(originalFov); fovMod.setState(false, true); fovMod.setDesc("Поле зрения: " .. tostring(originalFov))
+    setFov(originalFov); fovMod.setState(false, true); fovMod.setDesc("FOV: " .. tostring(originalFov))
     if thirdPerson then switchCamera() end
-    applyPallet(0); palletMod.setState(false, true); palletMod.setDesc("Стиль: Оригинал")
-    crosshair.Visible = false; chToggleMod.setState(false, true)
+    applyPallet(0); palletMod.setState(false, true); palletMod.setDesc("Паллета: Оригинал")
+    chState.enabled = false; syncEditorUI()
     setESP(false); espMod.setState(false, true)
     setFullbright(false); fbMod.setState(false, true)
     colorCorrection.Enabled = false; ccMod.setState(false, true)
     setNoWater(false); waterMod.setState(false, true)
     setNoFog(false); fogMod.setState(false, true)
     setFpsBoost(false); fpsBoostMod.setState(false, true)
-    applySky(0); skyMod.setState(false, true); skyMod.setDesc("Режим: Оригинал")
-    Lighting.ClockTime = origClockTime; timeMod.setState(false, true); timeMod.setDesc(string.format("Час: %.1f", origClockTime))
+    applySky(0); skyMod.setState(false, true); skyMod.setDesc("Небо: Оригинал")
+    Lighting.ClockTime = origClockTime; timeMod.setState(false, true); timeMod.setDesc(string.format("Время: %.1f", origClockTime))
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = 16 end
     wsMod.setState(false, true); ANTI_AFK_ENABLED = false
 end
@@ -1365,24 +1429,186 @@ local function unloadScript()
     if menuBlur then menuBlur:Destroy() end; if colorCorrection then colorCorrection:Destroy() end; if gui then gui:Destroy() end
 end
 
-addModule({ name = "Размытие фона", desc = "Blur при открытом меню", category = "Settings", onToggle = function(on) MENU_BLUR_ENABLED = on; menuBlur.Enabled = on and holder.Visible; menuBlur.Size = (on and holder.Visible) and 10 or 0 end })
+addModule({ name = "Размытие фона", category = "Settings", onToggle = function(on) MENU_BLUR_ENABLED = on; menuBlur.Enabled = on and holder.Visible; menuBlur.Size = (on and holder.Visible) and 10 or 0 end })
 local transMod
-transMod = addModule({ name = "Прозрачность", desc = string.format("Прозрачность меню: %d%%", math.floor(MENU_TRANSPARENCY * 100 + 0.5)), category = "Settings", settings = function(parent)
-    addSettingSlider(parent, "Alpha", 0, 0.5, MENU_TRANSPARENCY, 0.05, function(v) MENU_TRANSPARENCY = v; holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = v, v, v; transMod.setDesc(string.format("Прозрачность меню: %d%%", math.floor(v * 100 + 0.5))) end)
-    return 36
+transMod = addModule({ name = "Прозрачность меню", category = "Settings", settings = function(parent)
+    addSettingSlider(parent, "Alpha", 0, 0.5, MENU_TRANSPARENCY, 0.05, function(v) MENU_TRANSPARENCY = v; holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = v, v, v end); return 28
 end })
 local scaleMod
-scaleMod = addModule({ name = "Масштаб GUI", desc = "Размер окна: 1.00x", category = "Settings", settings = function(parent)
-    addSettingSlider(parent, "Scale", 0.7, 1.3, UI_SCALE_MULT, 0.05, function(v) UI_SCALE_MULT = v; scaleMod.setDesc(string.format("Размер окна: %.2fx", v)) end)
-    return 36
+scaleMod = addModule({ name = "Масштаб GUI", category = "Settings", settings = function(parent)
+    addSettingSlider(parent, "Scale", 0.7, 1.3, UI_SCALE_MULT, 0.05, function(v) UI_SCALE_MULT = v end); return 28
 end })
 local hudPosMod
-hudPosMod = addModule({ name = "Позиция HUD", desc = "FPS/Ping: " .. hudPosNames[hudPosId], category = "Settings", settings = function(parent)
-    addSettingModeList(parent, hudPosNames, hudPosId, function(id) setHudPosition(id); hudPosMod.setDesc("FPS/Ping: " .. hudPosNames[id]) end)
-    return (#hudPosNames + 1) * 34
+hudPosMod = addModule({ name = "Позиция HUD", category = "Settings", settings = function(parent)
+    addSettingModeList(parent, hudPosNames, hudPosId, function(id) setHudPosition(id) end); return (#hudPosNames + 1) * 26
 end })
-addModule({ name = "Сбросить всё", desc = "Вернуть стандартный вид", category = "Settings", customClick = resetAllFeatures })
-addModule({ name = "Выгрузить GUI", desc = "Полностью удалить скрипт", category = "Settings", customClick = unloadScript })
+addModule({ name = "Сбросить всё", category = "Settings", customClick = resetAllFeatures })
+addModule({ name = "Выгрузить GUI", category = "Settings", customClick = unloadScript })
+
+-- ============================================================
+-- CONFIG SERIALIZATION & FILE OPS
+-- ============================================================
+local function serializeConfig()
+    return {
+        themeIdx = currentThemeIdx, fov = currentFov, palletMode = palletMode,
+        espEnabled = espEnabled, espColorId = espColorId, fullbright = fullbrightEnabled,
+        ccEnabled = colorCorrection.Enabled, ccSat = colorCorrection.Saturation, ccCon = colorCorrection.Contrast,
+        skyMode = skyMode, clockTime = Lighting.ClockTime, walkSpeed = wsValue, antiAfk = ANTI_AFK_ENABLED,
+        hudVisible = statsHud.Visible, hudPosId = hudPosId,
+        menuTrans = MENU_TRANSPARENCY, uiScale = UI_SCALE_MULT, menuBlur = MENU_BLUR_ENABLED, tpDuration = TELEPORT_DURATION,
+        binds = {
+            menu = MENU_KEY.Name, cursor = CURSOR_KEY.Name, camera = CAMERA_KEY.Name, teleport = TELEPORT_KEY.Name,
+            reset = RESET_KEY.Name, esp = ESP_KEY.Name, crosshair = CROSSHAIR_KEY.Name, fullbright = FULLBRIGHT_KEY.Name,
+        },
+        crosshair = {
+            enabled = chState.enabled, size = chState.size, gap = chState.gap, thick = chState.thick,
+            alpha = chState.alpha, outline = chState.outline, dot = chState.dot, dotSize = chState.dotSize,
+            ring = chState.ring, ringSize = chState.ringSize, tShape = chState.tShape, dynamic = chState.dynamic,
+            rotation = chState.rotation, color = { chState.color.R, chState.color.G, chState.color.B },
+        },
+    }
+end
+
+local function applyConfigData(d)
+    if type(d) ~= "table" then return end
+    if d.themeIdx and THEME_PRESETS[d.themeIdx] then applyTheme(d.themeIdx) end
+    if d.fov then setFov(d.fov); fovMod.setDesc("FOV: " .. tostring(currentFov)); fovMod.setState(d.fov ~= originalFov, true) end
+    if d.palletMode ~= nil then applyPallet(d.palletMode); palletMod.setDesc("Паллета: " .. palletNames[palletMode]); palletMod.setState(palletMode ~= 0, true) end
+    if d.espColorId ~= nil and COLOR_VALUES[d.espColorId] then espColorId = d.espColorId; espColor = COLOR_VALUES[espColorId]; espMod.setDesc("ESP: " .. COLOR_NAMES[espColorId]) end
+    if d.espEnabled ~= nil then setESP(d.espEnabled); espMod.setState(d.espEnabled, true) end
+    if d.fullbright ~= nil then setFullbright(d.fullbright); fbMod.setState(d.fullbright, true) end
+    if d.ccSat ~= nil then colorCorrection.Saturation = d.ccSat end
+    if d.ccCon ~= nil then colorCorrection.Contrast = d.ccCon end
+    if d.ccEnabled ~= nil then colorCorrection.Enabled = d.ccEnabled; ccMod.setState(d.ccEnabled, true) end
+    if d.skyMode ~= nil then applySky(d.skyMode); skyMod.setDesc("Небо: " .. skyModes[skyMode]); skyMod.setState(skyMode ~= 0, true) end
+    if d.clockTime ~= nil then Lighting.ClockTime = d.clockTime; timeMod.setDesc(string.format("Время: %.1f", d.clockTime)) end
+    if d.walkSpeed ~= nil then wsValue = d.walkSpeed; wsMod.setDesc("WalkSpeed: " .. wsValue) end
+    if d.antiAfk ~= nil then ANTI_AFK_ENABLED = d.antiAfk end
+    if d.hudVisible ~= nil then statsHud.Visible = d.hudVisible end
+    if d.hudPosId ~= nil then setHudPosition(d.hudPosId) end
+    if d.menuTrans ~= nil then
+        MENU_TRANSPARENCY = d.menuTrans
+        holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = d.menuTrans, d.menuTrans, d.menuTrans
+    end
+    if d.uiScale ~= nil then UI_SCALE_MULT = d.uiScale end
+    if d.menuBlur ~= nil then MENU_BLUR_ENABLED = d.menuBlur; menuBlur.Enabled = d.menuBlur and holder.Visible; menuBlur.Size = (d.menuBlur and holder.Visible) and 10 or 0 end
+    if d.tpDuration ~= nil then TELEPORT_DURATION = d.tpDuration end
+    if d.binds then
+        local function k(name, fb) return (name and Enum.KeyCode[name]) or fb end
+        MENU_KEY = k(d.binds.menu, MENU_KEY); CURSOR_KEY = k(d.binds.cursor, CURSOR_KEY)
+        CAMERA_KEY = k(d.binds.camera, CAMERA_KEY); TELEPORT_KEY = k(d.binds.teleport, TELEPORT_KEY)
+        RESET_KEY = k(d.binds.reset, RESET_KEY); ESP_KEY = k(d.binds.esp, ESP_KEY)
+        CROSSHAIR_KEY = k(d.binds.crosshair, CROSSHAIR_KEY); FULLBRIGHT_KEY = k(d.binds.fullbright, FULLBRIGHT_KEY)
+        updateFooter()
+    end
+    if d.crosshair then
+        for key, val in pairs(d.crosshair) do
+            if key == "color" and type(val) == "table" then chState.color = Color3.new(val[1], val[2], val[3])
+            elseif chState[key] ~= nil then chState[key] = val end
+        end
+        syncEditorUI()
+    end
+end
+
+local function updateAutoloadBtn()
+    cfgAutoBtn.Text = autoloadEnabled and "Autoload: ON" or "Autoload: OFF"
+    cfgAutoBtn.BackgroundColor3 = autoloadEnabled and THEME.Accent or THEME.Card
+    cfgAutoBtn.TextColor3 = autoloadEnabled and Color3.fromRGB(14, 14, 16) or THEME.SubText
+    cfgAutoStroke.Color = autoloadEnabled and THEME.Accent or THEME.Stroke
+end
+local function saveAutoloadState()
+    if not writefile then return end
+    pcall(function()
+        if autoloadEnabled and selectedConfigName ~= "" then writefile(AUTOLOAD_FILE, selectedConfigName)
+        elseif delfile and isfile and isfile(AUTOLOAD_FILE) then delfile(AUTOLOAD_FILE) end
+    end)
+end
+local function listConfigs()
+    if not (listfiles and isfolder and isfolder(CONFIG_FOLDER)) then return {} end
+    local res = {}
+    local ok, files = pcall(function() return listfiles(CONFIG_FOLDER) end)
+    if ok and files then
+        for _, path in ipairs(files) do
+            local name = path:match("([^/\\]+)%.json$")
+            if name then table.insert(res, name) end
+        end
+    end
+    table.sort(res)
+    return res
+end
+
+refreshConfigList = function()
+    for _, ch in ipairs(cfgList:GetChildren()) do
+        if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+    end
+    local names = listConfigs()
+    if #names == 0 then
+        local empty = Instance.new("TextLabel")
+        empty.Size = UDim2.new(1, 0, 0, 26); empty.BackgroundTransparency = 1
+        empty.Text = "Конфигов нет — введи имя и нажми Save"
+        empty.TextColor3 = THEME.SubText; empty.Font = Enum.Font.Gotham; empty.TextSize = 10; empty.Parent = cfgList
+        return
+    end
+    for _, name in ipairs(names) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 28); row.BackgroundColor3 = THEME.Card; row.BorderSizePixel = 0
+        row.Parent = cfgList; round(row, 4); stroke(row, (name == selectedConfigName) and THEME.Accent or THEME.Stroke, 1, 0.2)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -124, 1, 0); lbl.Position = UDim2.fromOffset(8, 0); lbl.BackgroundTransparency = 1
+        lbl.Text = name .. ".json"; lbl.TextColor3 = THEME.Text; lbl.Font = Enum.Font.Gotham; lbl.TextSize = 11
+        lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+
+        local loadBtn = Instance.new("TextButton")
+        loadBtn.Size = UDim2.fromOffset(50, 20); loadBtn.Position = UDim2.new(1, -108, 0.5, -10)
+        loadBtn.BackgroundColor3 = THEME.Accent; loadBtn.BorderSizePixel = 0; loadBtn.Text = "Load"
+        loadBtn.TextColor3 = Color3.fromRGB(14, 14, 16); loadBtn.Font = Enum.Font.GothamBold; loadBtn.TextSize = 10
+        loadBtn.AutoButtonColor = false; loadBtn.Parent = row; round(loadBtn, 3)
+
+        local delBtn = Instance.new("TextButton")
+        delBtn.Size = UDim2.fromOffset(48, 20); delBtn.Position = UDim2.new(1, -54, 0.5, -10)
+        delBtn.BackgroundColor3 = Color3.fromRGB(68, 28, 34); delBtn.BorderSizePixel = 0; delBtn.Text = "Del"
+        delBtn.TextColor3 = Color3.fromRGB(255, 165, 175); delBtn.Font = Enum.Font.GothamBold; delBtn.TextSize = 10
+        delBtn.AutoButtonColor = false; delBtn.Parent = row; round(delBtn, 3)
+
+        loadBtn.Activated:Connect(function()
+            if not (isfile and readfile) then return end
+            local path = CONFIG_FOLDER .. "/" .. name .. ".json"
+            if isfile(path) then
+                local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+                if ok and data then
+                    selectedConfigName = name; cfgInput.Text = name; applyConfigData(data)
+                    if autoloadEnabled then saveAutoloadState() end
+                    cfgStatus.Text = "Загружен: " .. name .. ".json"; refreshConfigList()
+                end
+            end
+        end)
+        delBtn.Activated:Connect(function()
+            if isfile and delfile then
+                local path = CONFIG_FOLDER .. "/" .. name .. ".json"
+                if isfile(path) then pcall(function() delfile(path) end) end
+            end
+            if selectedConfigName == name then selectedConfigName = "" end
+            cfgStatus.Text = "Удалён: " .. name .. ".json"; refreshConfigList()
+        end)
+    end
+end
+
+cfgSaveBtn.Activated:Connect(function()
+    if not writefile then cfgStatus.Text = "Экзекутор не поддерживает writefile"; return end
+    local safe = cfgInput.Text:gsub("[^%w_%-]", "")
+    if safe == "" then cfgStatus.Text = "Введи имя (латиница/цифры)!"; return end
+    local ok = pcall(function() writefile(CONFIG_FOLDER .. "/" .. safe .. ".json", HttpService:JSONEncode(serializeConfig())) end)
+    if ok then
+        selectedConfigName = safe
+        if autoloadEnabled then saveAutoloadState() end
+        cfgStatus.Text = "Сохранён: " .. safe .. ".json"; refreshConfigList()
+    end
+end)
+cfgAutoBtn.Activated:Connect(function()
+    autoloadEnabled = not autoloadEnabled; updateAutoloadBtn(); saveAutoloadState()
+    cfgStatus.Text = autoloadEnabled and ("Автозагрузка: " .. (selectedConfigName ~= "" and selectedConfigName or "выбери конфиг")) or "Автозагрузка выключена"
+end)
 
 -- ============================================================
 -- MENU TOGGLE & INPUT
@@ -1391,19 +1617,21 @@ local menuOpen = true
 local function setMenu(open)
     menuOpen = open
     if open then
-        holder.Visible = true
-        motionScale.Scale = 0.97
+        holder.Visible = true; motionScale.Scale = 0.97
         tween(motionScale, 0.14, {Scale = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
     else
-        motionScale.Scale = 1
-        holder.Visible = false
+        motionScale.Scale = 1; holder.Visible = false
     end
     setCursor(open)
     menuBlur.Enabled = MENU_BLUR_ENABLED and open
     menuBlur.Size = (MENU_BLUR_ENABLED and open) and 10 or 0
     if not open then
         closeSettingsPanel()
-        if waitingForBind then waitingForBind.mod.setState(false, true); waitingForBind.mod.setDesc("Клавиша: " .. waitingForBind.getKey().Name); waitingForBind = nil end
+        if waitingForBind then
+            waitingForBind.mod.setState(false, true)
+            waitingForBind.mod.setDesc(waitingForBind.label .. ": " .. waitingForBind.getKey().Name)
+            waitingForBind = nil
+        end
     end
 end
 
@@ -1419,7 +1647,7 @@ connect(UIS.InputBegan, function(input, processed)
     if waitingForBind then
         if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
             if input.KeyCode ~= Enum.KeyCode.Escape then waitingForBind.setKey(input.KeyCode); if waitingForBind.onUpdate then waitingForBind.onUpdate() end end
-            waitingForBind.mod.setState(false, true); waitingForBind.mod.setDesc("Клавиша: " .. waitingForBind.getKey().Name); waitingForBind = nil
+            waitingForBind.mod.setState(false, true); waitingForBind.mod.setDesc(waitingForBind.label .. ": " .. waitingForBind.getKey().Name); waitingForBind = nil
         end
         return
     end
@@ -1429,7 +1657,7 @@ connect(UIS.InputBegan, function(input, processed)
     elseif input.KeyCode == CURSOR_KEY then setCursor(not cursorFree)
     elseif input.KeyCode == CAMERA_KEY then switchCamera()
     elseif ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == ESP_KEY then espMod.setState(not espEnabled)
-    elseif CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CROSSHAIR_KEY then chToggleMod.setState(not crosshair.Visible)
+    elseif CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CROSSHAIR_KEY then chState.enabled = not chState.enabled; syncEditorUI()
     elseif FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == FULLBRIGHT_KEY then fbMod.setState(not fullbrightEnabled)
     elseif input.KeyCode == RESET_KEY then resetCharacter()
     elseif input.KeyCode == TELEPORT_KEY and not teleporting then
@@ -1454,5 +1682,20 @@ connect(workspace:GetPropertyChangedSignal("CurrentCamera"), function()
     if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = currentFov end
 end)
 
+-- AUTOLOAD CONFIG
+if isfile and readfile and isfile(AUTOLOAD_FILE) then
+    local name = readfile(AUTOLOAD_FILE):gsub("%s+", "")
+    local path = CONFIG_FOLDER .. "/" .. name .. ".json"
+    if name ~= "" and isfile(path) then
+        local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+        if ok and data then
+            selectedConfigName = name; cfgInput.Text = name; autoloadEnabled = true
+            updateAutoloadBtn(); applyConfigData(data)
+            cfgStatus.Text = "Автозагружен: " .. name .. ".json"
+        end
+    end
+end
+
+syncEditorUI()
 refreshModules()
 setMenu(true)
