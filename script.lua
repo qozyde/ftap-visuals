@@ -1514,24 +1514,6 @@ wsMod = addModule({
     end
 })
 
-local jpValue = 50
-local jpMod
-jpMod = addModule({
-    name = "Прыжок", desc = "JumpPower: 50", category = "Player",
-    onToggle = function(on)
-        local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-        if hum then hum.UseJumpPower = true; hum.JumpPower = on and jpValue or 50 end
-    end,
-    settings = function(parent)
-        addSettingSlider(parent, "JumpPower", 50, 200, jpValue, 5, function(v)
-            jpValue = v; jpMod.setDesc("JumpPower: " .. v)
-            local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-            if hum and jpMod.getState() then hum.UseJumpPower = true; hum.JumpPower = v end
-        end)
-        return 60
-    end
-})
-
 local function resetCharacter()
     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if hum and hum.Health > 0 then hum.Health = 0 end
@@ -1624,8 +1606,8 @@ local function resetAllFeatures()
     applySky(0); skyMod.setState(false, true); skyMod.setDesc("Режим: Оригинал")
     Lighting.ClockTime = origClockTime; timeMod.setState(false, true); timeMod.setDesc(string.format("Час: %.1f", origClockTime))
     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-    if hum then hum.WalkSpeed = 16; hum.JumpPower = 50 end
-    wsMod.setState(false, true); jpMod.setState(false, true)
+    if hum then hum.WalkSpeed = 16 end
+    wsMod.setState(false, true)
     ANTI_AFK_ENABLED = false
 end
 
