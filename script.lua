@@ -14,7 +14,7 @@ local terrain = workspace.Terrain
 -- CONFIG & STATE
 -- ============================================================
 local THIRD_PERSON_DISTANCE = 15
-local MENU_KEY = Enum.KeyCode.RightShift
+local MENU_KEY = Enum.KeyCode.LeftAlt
 local CURSOR_KEY = Enum.KeyCode.V
 local CAMERA_KEY = Enum.KeyCode.Three
 local TELEPORT_KEY = Enum.KeyCode.Z
@@ -573,14 +573,10 @@ end)
 setClose.MouseLeave:Connect(function()
     tween(setClose, 0.12, {TextColor3 = THEME.Text}, Enum.EasingStyle.Quad)
 end)
-local settingsClosing = false
+
 local function closeSettingsPanel()
-    if not settingsPanel.Visible then return end
-    settingsClosing = true
-    local closing = tween(settingsMotionScale, 0.14, {Scale = 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-    closing.Completed:Connect(function()
-        if settingsClosing and settingsMotionScale.Scale <= 0.95 then settingsPanel.Visible = false end
-    end)
+    settingsMotionScale.Scale = 1
+    settingsPanel.Visible = false
 end
 
 setClose.Activated:Connect(closeSettingsPanel)
@@ -652,7 +648,6 @@ local function openSettingsFor(moduleName, buildFn)
         holder.Position.X.Scale, holder.Position.X.Offset - 342 - 240,
         holder.Position.Y.Scale, holder.Position.Y.Offset
     )
-    settingsClosing = false
     settingsMotionScale.Scale = 0.94
     settingsPanel.Visible = true
     tween(settingsMotionScale, 0.2, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -1767,10 +1762,8 @@ local function setMenu(open)
         motionScale.Scale = 0.94
         tween(motionScale, 0.22, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     else
-        local closing = tween(motionScale, 0.16, {Scale = 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        closing.Completed:Connect(function()
-            if not menuOpen then holder.Visible = false end
-        end)
+        motionScale.Scale = 1
+        holder.Visible = false
     end
     setCursor(open)
     menuBlur.Enabled = MENU_BLUR_ENABLED and open
