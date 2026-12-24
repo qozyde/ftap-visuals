@@ -567,6 +567,12 @@ setClose.TextColor3 = THEME.Text
 setClose.Font = Enum.Font.GothamBold
 setClose.TextSize = 18
 setClose.Parent = setHeader
+setClose.MouseEnter:Connect(function()
+    tween(setClose, 0.12, {TextColor3 = THEME.AccentGlow}, Enum.EasingStyle.Quad)
+end)
+setClose.MouseLeave:Connect(function()
+    tween(setClose, 0.12, {TextColor3 = THEME.Text}, Enum.EasingStyle.Quad)
+end)
 local settingsClosing = false
 local function closeSettingsPanel()
     if not settingsPanel.Visible then return end
@@ -712,6 +718,12 @@ local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, s
     hit.BackgroundTransparency = 1
     hit.Text = ""
     hit.Parent = frame
+    hit.MouseEnter:Connect(function()
+        tween(track, 0.12, {BackgroundColor3 = THEME.Stroke}, Enum.EasingStyle.Quad)
+    end)
+    hit.MouseLeave:Connect(function()
+        tween(track, 0.12, {BackgroundColor3 = THEME.Off}, Enum.EasingStyle.Quad)
+    end)
 
     local function update(v)
         local snapped = math.floor((v - minVal) / step + 0.5) * step + minVal
@@ -769,6 +781,18 @@ local function addSettingModeList(parent, items, selectedId, onSelect)
         local s = stroke(b, (i == selectedId) and THEME.AccentGlow or THEME.Stroke, 1, (i == selectedId) and 0.2 or 0.5)
 
         buttons[i] = {btn = b, stroke = s}
+        b.MouseEnter:Connect(function()
+            if i ~= selectedId then
+                tween(b, 0.12, {BackgroundColor3 = THEME.CardHover}, Enum.EasingStyle.Quad)
+                tween(s, 0.12, {Color = THEME.AccentGlow, Transparency = 0.18}, Enum.EasingStyle.Quad)
+            end
+        end)
+        b.MouseLeave:Connect(function()
+            if i ~= selectedId then
+                tween(b, 0.12, {BackgroundColor3 = THEME.Card}, Enum.EasingStyle.Quad)
+                tween(s, 0.12, {Color = THEME.Stroke, Transparency = 0.5}, Enum.EasingStyle.Quad)
+            end
+        end)
         b.Activated:Connect(function()
             selectedId = i
             for id, data in pairs(buttons) do
@@ -1239,6 +1263,16 @@ for _, cat in ipairs(categories) do
     grad.Enabled = (cat == activeCategory)
 
     navButtons[cat] = {btn = b, grad = grad}
+    b.MouseEnter:Connect(function()
+        if cat ~= activeCategory then
+            tween(b, 0.12, {BackgroundColor3 = THEME.CardHover, BackgroundTransparency = 0.15, TextColor3 = THEME.Text}, Enum.EasingStyle.Quad)
+        end
+    end)
+    b.MouseLeave:Connect(function()
+        if cat ~= activeCategory then
+            tween(b, 0.12, {BackgroundTransparency = 1, TextColor3 = THEME.SubText}, Enum.EasingStyle.Quad)
+        end
+    end)
     b.Activated:Connect(function()
         activeCategory = cat
         searchBox.Text = ""
@@ -1323,6 +1357,16 @@ local function addModule(opts)
         gear.Font = Enum.Font.GothamBold
         gear.TextSize = 14
         gear.Parent = card
+        local gearScale = Instance.new("UIScale")
+        gearScale.Parent = gear
+        gear.MouseEnter:Connect(function()
+            tween(gearScale, 0.12, {Scale = 1.15}, Enum.EasingStyle.Back)
+            tween(gear, 0.12, {TextColor3 = THEME.AccentGlow}, Enum.EasingStyle.Quad)
+        end)
+        gear.MouseLeave:Connect(function()
+            tween(gearScale, 0.12, {Scale = 1}, Enum.EasingStyle.Quad)
+            tween(gear, 0.12, {TextColor3 = THEME.Text}, Enum.EasingStyle.Quad)
+        end)
         gear.Activated:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         card.MouseButton2Click:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         connect(UIS.InputBegan, function(input, processed)
