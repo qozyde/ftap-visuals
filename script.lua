@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local VirtualUser = game:GetService("VirtualUser")
 local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -30,7 +31,11 @@ local UI_SCALE_MULT = 1.0
 local MENU_TRANSPARENCY = 0.02
 local MENU_BLUR_ENABLED = false
 local ANTI_AFK_ENABLED = false
+local ANTI_GRAB_ENABLED = false
 local FREEZE_HIGHLIGHT_ENABLED = true
+
+local antiGrabConn = nil
+local lineConn = nil
 
 -- FILE CONFIG STATE
 local CONFIG_FOLDER = "ExtazyConfigs"
@@ -224,20 +229,9 @@ end)
 -- CROSSHAIR STATE & RENDERER
 -- ============================================================
 local chState = {
-    enabled = true,
-    color = CH_PALETTE[1],
-    size = 8,
-    gap = 4,
-    thick = 2,
-    alpha = 0,
-    outline = true,
-    dot = true,
-    dotSize = 2,
-    ring = false,
-    ringSize = 28,
-    tShape = false,
-    dynamic = false,
-    rotation = 0,
+    enabled = true, color = CH_PALETTE[1], size = 8, gap = 4, thick = 2, alpha = 0,
+    outline = true, dot = true, dotSize = 2, ring = false, ringSize = 28,
+    tShape = false, dynamic = false, rotation = 0,
 }
 local chDynamicOffset = 0
 
@@ -342,7 +336,7 @@ connect(RunService.RenderStepped, function(dt)
 end)
 
 -- ============================================================
--- MAIN WINDOW (EXTAZY — COMPACT RESONANCE LAYOUT)
+-- MAIN WINDOW
 -- ============================================================
 local holder = Instance.new("Frame")
 holder.Name = "Main"
@@ -354,7 +348,7 @@ holder.BackgroundTransparency = MENU_TRANSPARENCY
 holder.BorderSizePixel = 0
 holder.ClipsDescendants = true
 holder.Parent = gui
-round(holder, 7)
+round(holder, 8)
 stroke(holder, THEME.Stroke, 1.1, 0)
 
 local scale = Instance.new("UIScale")
@@ -370,9 +364,9 @@ connect(RunService.RenderStepped, function()
     end
 end)
 
--- LEFT ICON SIDEBAR (COMPACT)
+-- LEFT ICON SIDEBAR (UPGRADED)
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 46, 1, -20)
+sidebar.Size = UDim2.new(0, 52, 1, -20)
 sidebar.BackgroundColor3 = THEME.Sidebar
 sidebar.BackgroundTransparency = MENU_TRANSPARENCY
 sidebar.BorderSizePixel = 0
@@ -385,20 +379,32 @@ sidebarDivider.BackgroundColor3 = THEME.Stroke
 sidebarDivider.BorderSizePixel = 0
 sidebarDivider.Parent = sidebar
 
-local logoBtn = Instance.new("TextLabel")
-logoBtn.Size = UDim2.new(1, 0, 0, 42)
-logoBtn.Position = UDim2.fromOffset(0, 1)
-logoBtn.BackgroundTransparency = 1
-logoBtn.Text = "☾"
-logoBtn.TextColor3 = THEME.Accent
-logoBtn.Font = Enum.Font.GothamBlack
-logoBtn.TextSize = 21
-logoBtn.Parent = sidebar
+-- Логотип-бейдж вверху (вместо сломанного символа)
+local logoBadge = Instance.new("Frame")
+logoBadge.Size = UDim2.fromOffset(30, 30)
+logoBadge.Position = UDim2.new(0.5, -15, 0, 8)
+logoBadge.BackgroundColor3 = THEME.Card
+logoBadge.BorderSizePixel = 0
+logoBadge.Parent = sidebar
+round(logoBadge, 8)
+local logoStroke = stroke(logoBadge, THEME.Accent, 1.3, 0.25)
 
-onThemeChange(function() logoBtn.TextColor3 = THEME.Accent end)
+local logoText = Instance.new("TextLabel")
+logoText.Size = UDim2.fromScale(1, 1)
+logoText.BackgroundTransparency = 1
+logoText.Text = "E"
+logoText.TextColor3 = THEME.Accent
+logoText.Font = Enum.Font.GothamBlack
+logoText.TextSize = 16
+logoText.Parent = logoBadge
+
+onThemeChange(function()
+    logoText.TextColor3 = THEME.Accent
+    logoStroke.Color = THEME.Accent
+end)
 
 local navList = Instance.new("ScrollingFrame")
-navList.Size = UDim2.new(1, 0, 1, -82)
+navList.Size = UDim2.new(1, 0, 1, -86)
 navList.Position = UDim2.fromOffset(0, 46)
 navList.BackgroundTransparency = 1
 navList.BorderSizePixel = 0
@@ -408,32 +414,32 @@ navList.CanvasSize = UDim2.new(0, 0, 0, 0)
 navList.Parent = sidebar
 
 local navLayout = Instance.new("UIListLayout")
-navLayout.Padding = UDim.new(0, 2)
+navLayout.Padding = UDim.new(0, 4)
 navLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navList
 
 local exitBtn = Instance.new("TextButton")
-exitBtn.Size = UDim2.fromOffset(30, 24)
-exitBtn.Position = UDim2.new(0.5, -15, 1, -30)
+exitBtn.Size = UDim2.fromOffset(34, 26)
+exitBtn.Position = UDim2.new(0.5, -17, 1, -32)
 exitBtn.BackgroundColor3 = THEME.Card
 exitBtn.BorderSizePixel = 0
-exitBtn.Text = "⏻"
+exitBtn.Text = "×"
 exitBtn.TextColor3 = THEME.SubText
 exitBtn.Font = Enum.Font.GothamBold
-exitBtn.TextSize = 12
+exitBtn.TextSize = 16
 exitBtn.AutoButtonColor = false
 exitBtn.Parent = sidebar
-round(exitBtn, 4)
-stroke(exitBtn, THEME.Stroke, 1, 0.25)
+round(exitBtn, 6)
+stroke(exitBtn, THEME.Stroke, 1, 0.2)
 
-exitBtn.MouseEnter:Connect(function() tween(exitBtn, 0.12, {BackgroundColor3 = Color3.fromRGB(165, 42, 58), TextColor3 = THEME.Text}) end)
-exitBtn.MouseLeave:Connect(function() tween(exitBtn, 0.12, {BackgroundColor3 = THEME.Card, TextColor3 = THEME.SubText}) end)
+exitBtn.MouseEnter:Connect(function() tween(exitBtn, 0.14, {BackgroundColor3 = Color3.fromRGB(165, 42, 58), TextColor3 = THEME.Text}) end)
+exitBtn.MouseLeave:Connect(function() tween(exitBtn, 0.14, {BackgroundColor3 = THEME.Card, TextColor3 = THEME.SubText}) end)
 
 -- TOP HEADER BAR
 local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, -46, 0, 44)
-topBar.Position = UDim2.fromOffset(46, 0)
+topBar.Size = UDim2.new(1, -52, 0, 44)
+topBar.Position = UDim2.fromOffset(52, 0)
 topBar.BackgroundColor3 = THEME.Sidebar
 topBar.BackgroundTransparency = MENU_TRANSPARENCY
 topBar.BorderSizePixel = 0
@@ -474,14 +480,14 @@ searchBg.Position = UDim2.new(1, -270, 0.5, -12)
 searchBg.BackgroundColor3 = THEME.BG
 searchBg.BorderSizePixel = 0
 searchBg.Parent = topBar
-round(searchBg, 4)
+round(searchBg, 5)
 stroke(searchBg, THEME.Stroke, 1, 0.1)
 
 local searchBox = Instance.new("TextBox")
 searchBox.Size = UDim2.new(1, -12, 1, 0)
 searchBox.Position = UDim2.fromOffset(8, 0)
 searchBox.BackgroundTransparency = 1
-searchBox.PlaceholderText = "Search"
+searchBox.PlaceholderText = "Search..."
 searchBox.PlaceholderColor3 = THEME.SubText
 searchBox.Text = ""
 searchBox.TextColor3 = THEME.Text
@@ -502,13 +508,13 @@ closeTopBtn.Font = Enum.Font.GothamBold
 closeTopBtn.TextSize = 14
 closeTopBtn.AutoButtonColor = false
 closeTopBtn.Parent = topBar
-round(closeTopBtn, 4)
+round(closeTopBtn, 5)
 stroke(closeTopBtn, THEME.Stroke, 1, 0.1)
 
--- STANDARD MODULE GRID (COMPACT 2-COLUMN CHECKBOX ROWS)
+-- STANDARD MODULE GRID
 local content = Instance.new("ScrollingFrame")
-content.Size = UDim2.new(1, -60, 1, -74)
-content.Position = UDim2.fromOffset(53, 50)
+content.Size = UDim2.new(1, -66, 1, -74)
+content.Position = UDim2.fromOffset(59, 50)
 content.BackgroundTransparency = 1
 content.BorderSizePixel = 0
 content.ScrollBarThickness = 2
@@ -531,12 +537,12 @@ contentPad.PaddingBottom = UDim.new(0, 6)
 contentPad.Parent = content
 
 -- ============================================================
--- DEDICATED RIVALS-STYLE CROSSHAIR EDITOR PAGE
+-- DEDICATED CROSSHAIR EDITOR PAGE
 -- ============================================================
 local chEditor = Instance.new("Frame")
 chEditor.Name = "CrosshairEditor"
-chEditor.Size = UDim2.new(1, -60, 1, -74)
-chEditor.Position = UDim2.fromOffset(53, 50)
+chEditor.Size = UDim2.new(1, -66, 1, -74)
+chEditor.Position = UDim2.fromOffset(59, 50)
 chEditor.BackgroundTransparency = 1
 chEditor.Visible = false
 chEditor.Parent = holder
@@ -765,8 +771,8 @@ end
 -- ============================================================
 local cfgPage = Instance.new("Frame")
 cfgPage.Name = "ConfigsPage"
-cfgPage.Size = UDim2.new(1, -60, 1, -74)
-cfgPage.Position = UDim2.fromOffset(53, 50)
+cfgPage.Size = UDim2.new(1, -66, 1, -74)
+cfgPage.Position = UDim2.fromOffset(59, 50)
 cfgPage.BackgroundTransparency = 1
 cfgPage.Visible = false
 cfgPage.Parent = holder
@@ -842,7 +848,7 @@ footer.Font = Enum.Font.Gotham; footer.TextSize = 10; footer.TextXAlignment = En
 
 local function updateFooter()
     footer.Text = string.format(
-        "Extazy v2.1 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — заморозка  •  %s — ресет",
+        "Extazy v2.2 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — заморозка  •  %s — ресет",
         MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, FREEZE_KEY.Name, RESET_KEY.Name
     )
 end
@@ -873,7 +879,7 @@ setHeaderLine.BackgroundColor3 = THEME.Stroke; setHeaderLine.BorderSizePixel = 0
 
 local setTitle = Instance.new("TextLabel")
 setTitle.Size = UDim2.new(1, -34, 1, 0); setTitle.Position = UDim2.fromOffset(10, 0)
-setTitle.BackgroundTransparency = 1; setTitle.Text = "⚙ Настройки"; setTitle.TextColor3 = THEME.Accent
+setTitle.BackgroundTransparency = 1; setTitle.Text = "Настройки"; setTitle.TextColor3 = THEME.Accent
 setTitle.Font = Enum.Font.GothamBold; setTitle.TextSize = 11; setTitle.TextXAlignment = Enum.TextXAlignment.Left; setTitle.Parent = setHeader
 
 local setClose = Instance.new("TextButton")
@@ -920,7 +926,7 @@ local function clearSettings()
     for _, child in ipairs(setBody:GetChildren()) do if not child:IsA("UIListLayout") then child:Destroy() end end
 end
 local function openSettingsFor(moduleName, buildFn)
-    clearSettings(); setTitle.Text = "⚙ " .. moduleName
+    clearSettings(); setTitle.Text = moduleName
     local totalHeight = buildFn(setBody) or 100
     settingsPanel.Size = UDim2.fromOffset(216, math.clamp(totalHeight + 42, 74, 330))
     settingsPanel.Position = UDim2.new(holder.Position.X.Scale, holder.Position.X.Offset - 318 - 224, holder.Position.Y.Scale, holder.Position.Y.Offset)
@@ -1054,15 +1060,114 @@ end
 for _, p in ipairs(Players:GetPlayers()) do if p ~= player then connect(p.CharacterAdded, function(c) if espEnabled then applyHighlight(c) end end) end end
 connect(Players.PlayerAdded, function(p) if p ~= player then connect(p.CharacterAdded, function(c) if espEnabled then applyHighlight(c) end end) end end)
 
+-- CUSTOM GRAB LINE (BEAM CHANGER)
+local lineMode = 0
+local lineNames = {
+    [0] = "Оригинал",
+    [1] = "Цепи",
+    [2] = "Верёвка",
+    [3] = "Лазер (Красный)",
+    [4] = "Молния (Голубая)",
+    [5] = "Неон (Жёлтый)",
+    [6] = "Неон (Фиол.)",
+    [7] = "Невидимая",
+}
+local LINE_PRESETS = {
+    [1] = { Texture = "rbxassetid://28308294",  Width = 0.45, TextureLength = 1.8, Color = Color3.fromRGB(205, 210, 220), LightEmission = 0.1,  Transparency = 0,   Speed = 0 },
+    [2] = { Texture = "rbxassetid://160830519", Width = 0.28, TextureLength = 2.0, Color = Color3.fromRGB(190, 150, 95),  LightEmission = 0.0,  Transparency = 0,   Speed = 0 },
+    [3] = { Texture = "",                         Width = 0.16, TextureLength = 1.0, Color = Color3.fromRGB(255, 45, 70),   LightEmission = 1.0,  Transparency = 0.1, Speed = 0 },
+    [4] = { Texture = "rbxassetid://446111271", Width = 0.55, TextureLength = 3.0, Color = Color3.fromRGB(0, 225, 255),   LightEmission = 1.0,  Transparency = 0,   Speed = 2.5 },
+    [5] = { Texture = "",                         Width = 0.22, TextureLength = 1.0, Color = Color3.fromRGB(240, 230, 40),  LightEmission = 1.0,  Transparency = 0.15,Speed = 0 },
+    [6] = { Texture = "",                         Width = 0.22, TextureLength = 1.0, Color = Color3.fromRGB(175, 75, 255),  LightEmission = 1.0,  Transparency = 0.15,Speed = 0 },
+    [7] = { Hide = true },
+}
+local savedBeams = setmetatable({}, { __mode = "k" })
+
+local function restoreGrabBeams()
+    for beam, orig in pairs(savedBeams) do
+        if beam and beam.Parent then
+            beam.Enabled = orig.Enabled
+            beam.Texture = orig.Texture
+            beam.TextureLength = orig.TextureLength
+            beam.TextureMode = orig.TextureMode
+            beam.TextureSpeed = orig.TextureSpeed
+            beam.Width0 = orig.Width0
+            beam.Width1 = orig.Width1
+            beam.Color = orig.Color
+            beam.LightEmission = orig.LightEmission
+            beam.Transparency = orig.Transparency
+        end
+    end
+    table.clear(savedBeams)
+end
+
+local function styleGrabBeam(beam, mode)
+    if not beam or not beam:IsA("Beam") then return end
+    if not savedBeams[beam] then
+        savedBeams[beam] = {
+            Enabled = beam.Enabled,
+            Texture = beam.Texture,
+            TextureLength = beam.TextureLength,
+            TextureMode = beam.TextureMode,
+            TextureSpeed = beam.TextureSpeed,
+            Width0 = beam.Width0,
+            Width1 = beam.Width1,
+            Color = beam.Color,
+            LightEmission = beam.LightEmission,
+            Transparency = beam.Transparency,
+        }
+    end
+    local p = LINE_PRESETS[mode]
+    if not p then return end
+    if p.Hide then
+        beam.Enabled = false
+        return
+    end
+    beam.Enabled = true
+    beam.Texture = p.Texture
+    beam.TextureLength = p.TextureLength
+    beam.TextureMode = Enum.TextureMode.Wrap
+    beam.TextureSpeed = p.Speed or 0
+    beam.Width0 = p.Width
+    beam.Width1 = p.Width
+    beam.Color = ColorSequence.new(p.Color)
+    beam.LightEmission = p.LightEmission
+    beam.Transparency = NumberSequence.new(p.Transparency)
+end
+
+local function scanAndStyleGrabBeams(mode)
+    if mode == 0 then return end
+    local containers = { workspace:FindFirstChild("GrabParts"), player.Character }
+    for _, container in ipairs(containers) do
+        if container then
+            for _, obj in ipairs(container:GetDescendants()) do
+                if obj:IsA("Beam") then
+                    styleGrabBeam(obj, mode)
+                end
+            end
+        end
+    end
+end
+
+local function applyLineMode(mode)
+    lineMode = mode
+    if lineConn then lineConn:Disconnect(); lineConn = nil end
+    restoreGrabBeams()
+    if mode == 0 then return end
+    scanAndStyleGrabBeams(mode)
+    lineConn = RunService.Heartbeat:Connect(function()
+        if lineMode == 0 then return end
+        scanAndStyleGrabBeams(lineMode)
+    end)
+end
+
 -- FREEZE / ANCHOR OBJECTS IN AIR
 local freezeEnabled = true
-local frozenObjects = {} -- [BasePart] = { origAnchored = bool, hl = Highlight? }
+local frozenObjects = {}
 
 local function isCharacterPart(part)
     for _, p in ipairs(Players:GetPlayers()) do
-        if p.Character and part:IsDescendantOf(p.Character) then
-            return true
-        end
+        if p.Character and part:IsDescendantOf(p.Character) then return true end
     end
     return false
 end
@@ -1070,22 +1175,14 @@ end
 local function getFreezeRoot(target)
     if not target or not target:IsA("BasePart") or isCharacterPart(target) then return nil end
     local model = target:FindFirstAncestorOfClass("Model")
-    if model and model ~= workspace and not model:FindFirstChildOfClass("Humanoid") then
-        return model
-    end
+    if model and model ~= workspace and not model:FindFirstChildOfClass("Humanoid") then return model end
     return target
 end
 
 local function unfreezeAll()
     for obj, data in pairs(frozenObjects) do
-        if obj and obj.Parent then
-            if obj:IsA("BasePart") then
-                obj.Anchored = data.origAnchored
-            end
-        end
-        if data.hl and data.hl.Parent then
-            data.hl:Destroy()
-        end
+        if obj and obj.Parent and obj:IsA("BasePart") then obj.Anchored = data.origAnchored end
+        if data.hl and data.hl.Parent then data.hl:Destroy() end
     end
     table.clear(frozenObjects)
 end
@@ -1093,27 +1190,18 @@ end
 local function toggleFreezeTarget(target)
     local root = getFreezeRoot(target)
     if not root then return end
-
     local parts = {}
     if root:IsA("Model") then
         for _, d in ipairs(root:GetDescendants()) do
-            if d:IsA("BasePart") and not isCharacterPart(d) then
-                table.insert(parts, d)
-            end
+            if d:IsA("BasePart") and not isCharacterPart(d) then table.insert(parts, d) end
         end
     elseif root:IsA("BasePart") then
         table.insert(parts, root)
     end
     if #parts == 0 then return end
 
-    -- Проверяем, заморожен ли уже этот объект
     local alreadyFrozen = false
-    for _, p in ipairs(parts) do
-        if frozenObjects[p] then
-            alreadyFrozen = true
-            break
-        end
-    end
+    for _, p in ipairs(parts) do if frozenObjects[p] then alreadyFrozen = true; break end end
 
     if alreadyFrozen then
         for _, p in ipairs(parts) do
@@ -1128,16 +1216,11 @@ local function toggleFreezeTarget(target)
         local hl = nil
         if FREEZE_HIGHLIGHT_ENABLED then
             hl = Instance.new("Highlight")
-            hl.Name = "ExtazyFreezeHL"
-            hl.Adornee = root
-            hl.FillColor = Color3.fromRGB(0, 215, 255)
-            hl.FillTransparency = 0.82
-            hl.OutlineColor = Color3.fromRGB(0, 235, 255)
-            hl.OutlineTransparency = 0.15
-            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.Parent = root
+            hl.Name = "ExtazyFreezeHL"; hl.Adornee = root
+            hl.FillColor = Color3.fromRGB(0, 215, 255); hl.FillTransparency = 0.82
+            hl.OutlineColor = Color3.fromRGB(0, 235, 255); hl.OutlineTransparency = 0.15
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent = root
         end
-
         for _, p in ipairs(parts) do
             frozenObjects[p] = { origAnchored = p.Anchored, hl = hl }
             p.AssemblyLinearVelocity = Vector3.zero
@@ -1145,6 +1228,32 @@ local function toggleFreezeTarget(target)
             p.Anchored = true
         end
     end
+end
+
+-- ANTI-GRAB
+local function setAntiGrab(on)
+    ANTI_GRAB_ENABLED = on
+    if antiGrabConn then antiGrabConn:Disconnect(); antiGrabConn = nil end
+    if not on then return end
+
+    antiGrabConn = RunService.Heartbeat:Connect(function()
+        if not ANTI_GRAB_ENABLED then return end
+        local char = player.Character
+        if not char then return end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local isHeld = player:FindFirstChild("IsHeld")
+
+        if isHeld and isHeld.Value then
+            pcall(function()
+                local ce = ReplicatedStorage:FindFirstChild("CharacterEvents")
+                local struggle = ce and ce:FindFirstChild("Struggle")
+                if struggle and struggle:IsA("RemoteEvent") then struggle:FireServer() end
+            end)
+            if hum then hum.PlatformStand = false; hum.Sit = false end
+            if hrp then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
+        end
+    end)
 end
 
 local originalWater = { Transparency = terrain.WaterTransparency, Reflectance = terrain.WaterReflectance, WaveSize = terrain.WaterWaveSize, WaveSpeed = terrain.WaterWaveSpeed }
@@ -1305,15 +1414,18 @@ end
 connect(player.Idled, function() if ANTI_AFK_ENABLED then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)
 
 -- ============================================================
--- MODULE & CATEGORY SYSTEM
+-- MODULE & CATEGORY SYSTEM (FIXED ICONS)
 -- ============================================================
 local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Configs", "Settings"}
-local categoryIcons = { Visual = "👁", Crosshair = "⊕", World = "◎", Player = "웃", Binds = "⌨", Themes = "✦", Configs = "💾", Settings = "⚙" }
+local categoryShort = {
+    Visual = "VS", Crosshair = "+", World = "WD", Player = "PL",
+    Binds = "KB", Themes = "TH", Configs = "CF", Settings = "ST",
+}
 local categorySubs = {
-    Visual = "Визуальные модули и камера",
+    Visual = "Визуальные модули, линия и камера",
     Crosshair = "Редактор прицела в стиле Rivals",
     World = "Мир, небо, туман и оптимизация",
-    Player = "Движение, телепорт и HUD",
+    Player = "Защита, движение, телепорт и HUD",
     Binds = "Назначение горячих клавиш",
     Themes = "Цветовые акценты Extazy",
     Configs = "Сохранение, загрузка и автозагрузка",
@@ -1344,30 +1456,61 @@ local function refreshNav()
     tabSub.Text = categorySubs[activeCategory] or ""
     for name, data in pairs(navButtons) do
         local isAct = (name == activeCategory)
-        data.indicator.Visible = isAct; data.indicator.BackgroundColor3 = THEME.Accent
-        data.btn.TextColor3 = isAct and THEME.Accent or THEME.SubText
-        data.btn.BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar
-        data.btn.BackgroundTransparency = isAct and 0 or 1
+        data.indicator.Visible = isAct
+        data.indicator.BackgroundColor3 = THEME.Accent
+        tween(data.btn, 0.14, {
+            BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar,
+            BackgroundTransparency = isAct and 0 or 1,
+            TextColor3 = isAct and THEME.Accent or THEME.SubText,
+        })
+        data.stroke.Color = isAct and THEME.Accent or THEME.Stroke
+        data.stroke.Transparency = isAct and 0.4 or 1
     end
 end
 onThemeChange(refreshNav)
 
 for _, cat in ipairs(categories) do
-    local wrap = Instance.new("Frame"); wrap.Size = UDim2.new(1, 0, 0, 32); wrap.BackgroundTransparency = 1; wrap.Parent = navList
+    local wrap = Instance.new("Frame")
+    wrap.Size = UDim2.new(1, 0, 0, 34)
+    wrap.BackgroundTransparency = 1
+    wrap.Parent = navList
+
     local indicator = Instance.new("Frame")
-    indicator.Size = UDim2.fromOffset(2, 18); indicator.Position = UDim2.new(0, 0, 0.5, -9)
-    indicator.BackgroundColor3 = THEME.Accent; indicator.BorderSizePixel = 0; indicator.Visible = (cat == activeCategory); indicator.Parent = wrap
+    indicator.Size = UDim2.fromOffset(3, 18)
+    indicator.Position = UDim2.new(0, 0, 0.5, -9)
+    indicator.BackgroundColor3 = THEME.Accent
+    indicator.BorderSizePixel = 0
+    indicator.Visible = (cat == activeCategory)
+    indicator.Parent = wrap
     round(indicator, 2)
 
     local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(30, 28); b.Position = UDim2.new(0.5, -15, 0.5, -14)
+    b.Size = UDim2.fromOffset(34, 28)
+    b.Position = UDim2.new(0.5, -17, 0.5, -14)
     b.BackgroundColor3 = (cat == activeCategory) and THEME.Card or THEME.Sidebar
     b.BackgroundTransparency = (cat == activeCategory) and 0 or 1
-    b.BorderSizePixel = 0; b.Text = categoryIcons[cat]
+    b.BorderSizePixel = 0
+    b.Text = categoryShort[cat]
     b.TextColor3 = (cat == activeCategory) and THEME.Accent or THEME.SubText
-    b.Font = Enum.Font.GothamBold; b.TextSize = 14; b.AutoButtonColor = false; b.Parent = wrap; round(b, 5)
+    b.Font = Enum.Font.GothamBlack
+    b.TextSize = 11
+    b.AutoButtonColor = false
+    b.Parent = wrap
+    round(b, 6)
+    local bs = stroke(b, (cat == activeCategory) and THEME.Accent or THEME.Stroke, 1, (cat == activeCategory) and 0.4 or 1)
 
-    navButtons[cat] = { btn = b, indicator = indicator }
+    b.MouseEnter:Connect(function()
+        if activeCategory ~= cat then
+            tween(b, 0.12, { BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.35, TextColor3 = THEME.Text })
+        end
+    end)
+    b.MouseLeave:Connect(function()
+        if activeCategory ~= cat then
+            tween(b, 0.12, { BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 1, TextColor3 = THEME.SubText })
+        end
+    end)
+
+    navButtons[cat] = { btn = b, indicator = indicator, stroke = bs }
     b.Activated:Connect(function() activeCategory = cat; searchBox.Text = ""; refreshNav(); refreshModules() end)
 end
 
@@ -1405,7 +1548,7 @@ local function addModule(opts)
     if opts.settings then
         local gear = Instance.new("TextButton")
         gear.Size = UDim2.fromOffset(20, 20); gear.Position = UDim2.new(1, -22, 0.5, -10); gear.BackgroundTransparency = 1
-        gear.Text = "▾"; gear.TextColor3 = THEME.SubText; gear.Font = Enum.Font.GothamBold; gear.TextSize = 12; gear.Parent = card
+        gear.Text = "›"; gear.TextColor3 = THEME.SubText; gear.Font = Enum.Font.GothamBold; gear.TextSize = 14; gear.Parent = card
         gear.Activated:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         card.MouseButton2Click:Connect(function() openSettingsFor(opts.name, opts.settings) end)
     end
@@ -1437,6 +1580,11 @@ local palletMod
 palletMod = addModule({ name = "Паллета: Оригинал", category = "Visual",
     onToggle = function(on) applyPallet(on and (palletMode == 0 and 1 or palletMode) or 0); palletMod.setDesc("Паллета: " .. palletNames[palletMode]) end,
     settings = function(parent) addSettingModeList(parent, palletNames, palletMode, function(id) applyPallet(id); palletMod.setDesc("Паллета: " .. palletNames[id]); palletMod.setState(id ~= 0, true) end); return (#palletNames + 1) * 26 end
+})
+local lineMod
+lineMod = addModule({ name = "Линия: Оригинал", category = "Visual",
+    onToggle = function(on) applyLineMode(on and (lineMode == 0 and 1 or lineMode) or 0); lineMod.setDesc("Линия: " .. lineNames[lineMode]) end,
+    settings = function(parent) addSettingModeList(parent, lineNames, lineMode, function(id) applyLineMode(id); lineMod.setDesc("Линия: " .. lineNames[id]); lineMod.setState(id ~= 0, true) end); return (#lineNames + 1) * 26 end
 })
 local espMod
 espMod = addModule({ name = "ESP: " .. COLOR_NAMES[espColorId], category = "Visual",
@@ -1473,6 +1621,7 @@ skyMod = addModule({ name = "Небо: Оригинал", category = "World",
 addModule({ name = "FPS / Ping HUD", category = "Player", defaultEnabled = true, onToggle = function(on) statsHud.Visible = on end })
 local cursorMod = addModule({ name = "Курсор (V)", category = "Player", onToggle = function(on) setCursor(on) end })
 cursorCallback = function(isFree) cursorMod.setState(isFree, true) end
+local antiGrabMod = addModule({ name = "Anti-Grab", category = "Player", onToggle = function(on) setAntiGrab(on) end })
 local tpMod
 tpMod = addModule({ name = string.format("Телепорт (%s)", TELEPORT_KEY.Name), category = "Player",
     settings = function(parent) addSettingSlider(parent, "Duration", 0.1, 1.5, TELEPORT_DURATION, 0.05, function(v) TELEPORT_DURATION = v end); return 28 end
@@ -1541,6 +1690,7 @@ local function resetAllFeatures()
     setFov(originalFov); fovMod.setState(false, true); fovMod.setDesc("FOV: " .. tostring(originalFov))
     if thirdPerson then switchCamera() end
     applyPallet(0); palletMod.setState(false, true); palletMod.setDesc("Паллета: Оригинал")
+    applyLineMode(0); lineMod.setState(false, true); lineMod.setDesc("Линия: Оригинал")
     chState.enabled = false; syncEditorUI()
     setESP(false); espMod.setState(false, true)
     setFullbright(false); fbMod.setState(false, true)
@@ -1552,6 +1702,7 @@ local function resetAllFeatures()
     Lighting.ClockTime = origClockTime; timeMod.setState(false, true); timeMod.setDesc(string.format("Время: %.1f", origClockTime))
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = 16 end
     wsMod.setState(false, true); ANTI_AFK_ENABLED = false
+    setAntiGrab(false); antiGrabMod.setState(false, true)
     unfreezeAll()
 end
 local function unloadScript()
@@ -1581,11 +1732,11 @@ addModule({ name = "Выгрузить GUI", category = "Settings", customClick 
 -- ============================================================
 local function serializeConfig()
     return {
-        themeIdx = currentThemeIdx, fov = currentFov, palletMode = palletMode,
+        themeIdx = currentThemeIdx, fov = currentFov, palletMode = palletMode, lineMode = lineMode,
         espEnabled = espEnabled, espColorId = espColorId, fullbright = fullbrightEnabled,
         ccEnabled = colorCorrection.Enabled, ccSat = colorCorrection.Saturation, ccCon = colorCorrection.Contrast,
         skyMode = skyMode, clockTime = Lighting.ClockTime, walkSpeed = wsValue, antiAfk = ANTI_AFK_ENABLED,
-        hudVisible = statsHud.Visible, hudPosId = hudPosId,
+        antiGrab = ANTI_GRAB_ENABLED, hudVisible = statsHud.Visible, hudPosId = hudPosId,
         menuTrans = MENU_TRANSPARENCY, uiScale = UI_SCALE_MULT, menuBlur = MENU_BLUR_ENABLED, tpDuration = TELEPORT_DURATION,
         freezeEnabled = freezeEnabled, freezeHL = FREEZE_HIGHLIGHT_ENABLED,
         binds = {
@@ -1606,6 +1757,7 @@ local function applyConfigData(d)
     if d.themeIdx and THEME_PRESETS[d.themeIdx] then applyTheme(d.themeIdx) end
     if d.fov then setFov(d.fov); fovMod.setDesc("FOV: " .. tostring(currentFov)); fovMod.setState(d.fov ~= originalFov, true) end
     if d.palletMode ~= nil then applyPallet(d.palletMode); palletMod.setDesc("Паллета: " .. palletNames[palletMode]); palletMod.setState(palletMode ~= 0, true) end
+    if d.lineMode ~= nil then applyLineMode(d.lineMode); lineMod.setDesc("Линия: " .. lineNames[lineMode]); lineMod.setState(lineMode ~= 0, true) end
     if d.espColorId ~= nil and COLOR_VALUES[d.espColorId] then espColorId = d.espColorId; espColor = COLOR_VALUES[espColorId]; espMod.setDesc("ESP: " .. COLOR_NAMES[espColorId]) end
     if d.espEnabled ~= nil then setESP(d.espEnabled); espMod.setState(d.espEnabled, true) end
     if d.fullbright ~= nil then setFullbright(d.fullbright); fbMod.setState(d.fullbright, true) end
@@ -1616,6 +1768,7 @@ local function applyConfigData(d)
     if d.clockTime ~= nil then Lighting.ClockTime = d.clockTime; timeMod.setDesc(string.format("Время: %.1f", d.clockTime)) end
     if d.walkSpeed ~= nil then wsValue = d.walkSpeed; wsMod.setDesc("WalkSpeed: " .. wsValue) end
     if d.antiAfk ~= nil then ANTI_AFK_ENABLED = d.antiAfk end
+    if d.antiGrab ~= nil then setAntiGrab(d.antiGrab); antiGrabMod.setState(d.antiGrab, true) end
     if d.hudVisible ~= nil then statsHud.Visible = d.hudVisible end
     if d.hudPosId ~= nil then setHudPosition(d.hudPosId) end
     if d.freezeEnabled ~= nil then freezeEnabled = d.freezeEnabled; freezeMod.setState(d.freezeEnabled, true) end
@@ -1797,9 +1950,7 @@ connect(UIS.InputBegan, function(input, processed)
     elseif FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == FULLBRIGHT_KEY then fbMod.setState(not fullbrightEnabled)
     elseif input.KeyCode == RESET_KEY then resetCharacter()
     elseif input.KeyCode == FREEZE_KEY and freezeEnabled then
-        if mouse.Target then
-            toggleFreezeTarget(mouse.Target)
-        end
+        if mouse.Target then toggleFreezeTarget(mouse.Target) end
     elseif input.KeyCode == TELEPORT_KEY and not teleporting then
         local character = player.Character
         if not character or not mouse.Target then return end
