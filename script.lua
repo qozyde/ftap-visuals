@@ -20,6 +20,7 @@ local CURSOR_KEY = Enum.KeyCode.V
 local CAMERA_KEY = Enum.KeyCode.Three
 local TELEPORT_KEY = Enum.KeyCode.Z
 local RESET_KEY = Enum.KeyCode.T
+local FREEZE_KEY = Enum.KeyCode.F
 local ESP_KEY = Enum.KeyCode.Unknown
 local CROSSHAIR_KEY = Enum.KeyCode.Unknown
 local FULLBRIGHT_KEY = Enum.KeyCode.Unknown
@@ -29,6 +30,7 @@ local UI_SCALE_MULT = 1.0
 local MENU_TRANSPARENCY = 0.02
 local MENU_BLUR_ENABLED = false
 local ANTI_AFK_ENABLED = false
+local FREEZE_HIGHLIGHT_ENABLED = true
 
 -- FILE CONFIG STATE
 local CONFIG_FOLDER = "ExtazyConfigs"
@@ -839,7 +841,10 @@ footer.BackgroundTransparency = 1; footer.TextColor3 = THEME.SubText
 footer.Font = Enum.Font.Gotham; footer.TextSize = 10; footer.TextXAlignment = Enum.TextXAlignment.Center; footer.Parent = bottomBar
 
 local function updateFooter()
-    footer.Text = string.format("Extazy v2.1 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — ресет", MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, RESET_KEY.Name)
+    footer.Text = string.format(
+        "Extazy v2.1 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — заморозка  •  %s — ресет",
+        MENU_KEY.Name, CURSOR_KEY.Name, CAMERA_KEY.Name, TELEPORT_KEY.Name, FREEZE_KEY.Name, RESET_KEY.Name
+    )
 end
 updateFooter()
 
@@ -974,6 +979,26 @@ local function addSettingModeList(parent, items, selectedId, onSelect)
         end)
     end
 end
+local function addSettingToggle(parent, labelText, initialState, onChange)
+    local row = Instance.new("TextButton")
+    row.Size = UDim2.new(1, 0, 0, 22); row.BackgroundColor3 = THEME.Card; row.BorderSizePixel = 0
+    row.Text = ""; row.AutoButtonColor = false; row.Parent = parent; round(row, 3); stroke(row, THEME.Stroke, 1, 0.25)
+    local box = Instance.new("Frame"); box.Size = UDim2.fromOffset(12, 12); box.Position = UDim2.fromOffset(6, 5)
+    box.BorderSizePixel = 0; box.Parent = row; round(box, 2); local bs = stroke(box, THEME.Stroke, 1, 0)
+    local check = Instance.new("TextLabel"); check.Size = UDim2.fromScale(1, 1); check.BackgroundTransparency = 1
+    check.TextColor3 = Color3.fromRGB(14, 14, 16); check.Font = Enum.Font.GothamBlack; check.TextSize = 9; check.Parent = box
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -28, 1, 0); lbl.Position = UDim2.fromOffset(24, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = THEME.Text
+    lbl.Font = Enum.Font.Gotham; lbl.TextSize = 10; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+    local state = initialState
+    local function sync()
+        box.BackgroundColor3 = state and THEME.Accent or THEME.BG
+        bs.Color = state and THEME.Accent or THEME.Stroke
+        check.Text = state and "✓" or ""
+    end
+    sync()
+    row.Activated:Connect(function() state = not state; sync(); onChange(state) end)
+end
 
 -- ============================================================
 -- FEATURE LOGIC
@@ -1028,6 +1053,99 @@ local function setESP(on)
 end
 for _, p in ipairs(Players:GetPlayers()) do if p ~= player then connect(p.CharacterAdded, function(c) if espEnabled then applyHighlight(c) end end) end end
 connect(Players.PlayerAdded, function(p) if p ~= player then connect(p.CharacterAdded, function(c) if espEnabled then applyHighlight(c) end end) end end)
+
+-- FREEZE / ANCHOR OBJECTS IN AIR
+local freezeEnabled = true
+local frozenObjects = {} -- [BasePart] = { origAnchored = bool, hl = Highlight? }
+
+local function isCharacterPart(part)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Character and part:IsDescendantOf(p.Character) then
+            return true
+        end
+    end
+    return false
+end
+
+local function getFreezeRoot(target)
+    if not target or not target:IsA("BasePart") or isCharacterPart(target) then return nil end
+    local model = target:FindFirstAncestorOfClass("Model")
+    if model and model ~= workspace and not model:FindFirstChildOfClass("Humanoid") then
+        return model
+    end
+    return target
+end
+
+local function unfreezeAll()
+    for obj, data in pairs(frozenObjects) do
+        if obj and obj.Parent then
+            if obj:IsA("BasePart") then
+                obj.Anchored = data.origAnchored
+            end
+        end
+        if data.hl and data.hl.Parent then
+            data.hl:Destroy()
+        end
+    end
+    table.clear(frozenObjects)
+end
+
+local function toggleFreezeTarget(target)
+    local root = getFreezeRoot(target)
+    if not root then return end
+
+    local parts = {}
+    if root:IsA("Model") then
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("BasePart") and not isCharacterPart(d) then
+                table.insert(parts, d)
+            end
+        end
+    elseif root:IsA("BasePart") then
+        table.insert(parts, root)
+    end
+    if #parts == 0 then return end
+
+    -- Проверяем, заморожен ли уже этот объект
+    local alreadyFrozen = false
+    for _, p in ipairs(parts) do
+        if frozenObjects[p] then
+            alreadyFrozen = true
+            break
+        end
+    end
+
+    if alreadyFrozen then
+        for _, p in ipairs(parts) do
+            local data = frozenObjects[p]
+            if data then
+                if p.Parent then p.Anchored = data.origAnchored end
+                if data.hl and data.hl.Parent then data.hl:Destroy() end
+                frozenObjects[p] = nil
+            end
+        end
+    else
+        local hl = nil
+        if FREEZE_HIGHLIGHT_ENABLED then
+            hl = Instance.new("Highlight")
+            hl.Name = "ExtazyFreezeHL"
+            hl.Adornee = root
+            hl.FillColor = Color3.fromRGB(0, 215, 255)
+            hl.FillTransparency = 0.82
+            hl.OutlineColor = Color3.fromRGB(0, 235, 255)
+            hl.OutlineTransparency = 0.15
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Parent = root
+        end
+
+        for _, p in ipairs(parts) do
+            frozenObjects[p] = { origAnchored = p.Anchored, hl = hl }
+            p.AssemblyLinearVelocity = Vector3.zero
+            p.AssemblyAngularVelocity = Vector3.zero
+            p.Anchored = true
+        end
+    end
+end
 
 local originalWater = { Transparency = terrain.WaterTransparency, Reflectance = terrain.WaterReflectance, WaveSize = terrain.WaterWaveSize, WaveSpeed = terrain.WaterWaveSpeed }
 local waterParts = {}
@@ -1359,6 +1477,20 @@ local tpMod
 tpMod = addModule({ name = string.format("Телепорт (%s)", TELEPORT_KEY.Name), category = "Player",
     settings = function(parent) addSettingSlider(parent, "Duration", 0.1, 1.5, TELEPORT_DURATION, 0.05, function(v) TELEPORT_DURATION = v end); return 28 end
 })
+local freezeMod
+freezeMod = addModule({ name = string.format("Заморозка (%s)", FREEZE_KEY.Name), category = "Player", defaultEnabled = true,
+    onToggle = function(on) freezeEnabled = on; if not on then unfreezeAll() end end,
+    settings = function(parent)
+        addSettingToggle(parent, "Подсветка", FREEZE_HIGHLIGHT_ENABLED, function(v) FREEZE_HIGHLIGHT_ENABLED = v end)
+        local unBtn = Instance.new("TextButton")
+        unBtn.Size = UDim2.new(1, 0, 0, 22); unBtn.BackgroundColor3 = Color3.fromRGB(68, 28, 34); unBtn.BorderSizePixel = 0
+        unBtn.Text = "Разморозить всё"; unBtn.TextColor3 = Color3.fromRGB(255, 165, 175)
+        unBtn.Font = Enum.Font.GothamBold; unBtn.TextSize = 10; unBtn.AutoButtonColor = false; unBtn.Parent = parent
+        round(unBtn, 3); stroke(unBtn, Color3.fromRGB(120, 48, 56), 1, 0.2)
+        unBtn.Activated:Connect(unfreezeAll)
+        return 52
+    end
+})
 addModule({ name = "Anti-AFK", category = "Player", onToggle = function(on) ANTI_AFK_ENABLED = on end })
 local wsValue = 16
 local wsMod
@@ -1387,6 +1519,7 @@ registerBind("Меню", function() return MENU_KEY end, function(k) MENU_KEY = 
 registerBind("Курсор", function() return CURSOR_KEY end, function(k) CURSOR_KEY = k end, function() cursorMod.setDesc("Курсор (" .. CURSOR_KEY.Name .. ")"); updateFooter() end)
 registerBind("3-е лицо", function() return CAMERA_KEY end, function(k) CAMERA_KEY = k end, function() camMod.setDesc("3-е лицо (" .. CAMERA_KEY.Name .. ")"); updateFooter() end)
 registerBind("Телепорт", function() return TELEPORT_KEY end, function(k) TELEPORT_KEY = k end, function() tpMod.setDesc("Телепорт (" .. TELEPORT_KEY.Name .. ")"); updateFooter() end)
+registerBind("Заморозка", function() return FREEZE_KEY end, function(k) FREEZE_KEY = k end, function() freezeMod.setDesc("Заморозка (" .. FREEZE_KEY.Name .. ")"); updateFooter() end)
 registerBind("Ресет", function() return RESET_KEY end, function(k) RESET_KEY = k end, function() resetMod.setDesc("Ресет (" .. RESET_KEY.Name .. ")"); updateFooter() end)
 registerBind("ESP", function() return ESP_KEY end, function(k) ESP_KEY = k end)
 registerBind("Прицел", function() return CROSSHAIR_KEY end, function(k) CROSSHAIR_KEY = k end)
@@ -1419,6 +1552,7 @@ local function resetAllFeatures()
     Lighting.ClockTime = origClockTime; timeMod.setState(false, true); timeMod.setDesc(string.format("Время: %.1f", origClockTime))
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = 16 end
     wsMod.setState(false, true); ANTI_AFK_ENABLED = false
+    unfreezeAll()
 end
 local function unloadScript()
     resetAllFeatures(); setCursor(false)
@@ -1453,9 +1587,10 @@ local function serializeConfig()
         skyMode = skyMode, clockTime = Lighting.ClockTime, walkSpeed = wsValue, antiAfk = ANTI_AFK_ENABLED,
         hudVisible = statsHud.Visible, hudPosId = hudPosId,
         menuTrans = MENU_TRANSPARENCY, uiScale = UI_SCALE_MULT, menuBlur = MENU_BLUR_ENABLED, tpDuration = TELEPORT_DURATION,
+        freezeEnabled = freezeEnabled, freezeHL = FREEZE_HIGHLIGHT_ENABLED,
         binds = {
             menu = MENU_KEY.Name, cursor = CURSOR_KEY.Name, camera = CAMERA_KEY.Name, teleport = TELEPORT_KEY.Name,
-            reset = RESET_KEY.Name, esp = ESP_KEY.Name, crosshair = CROSSHAIR_KEY.Name, fullbright = FULLBRIGHT_KEY.Name,
+            freeze = FREEZE_KEY.Name, reset = RESET_KEY.Name, esp = ESP_KEY.Name, crosshair = CROSSHAIR_KEY.Name, fullbright = FULLBRIGHT_KEY.Name,
         },
         crosshair = {
             enabled = chState.enabled, size = chState.size, gap = chState.gap, thick = chState.thick,
@@ -1483,6 +1618,8 @@ local function applyConfigData(d)
     if d.antiAfk ~= nil then ANTI_AFK_ENABLED = d.antiAfk end
     if d.hudVisible ~= nil then statsHud.Visible = d.hudVisible end
     if d.hudPosId ~= nil then setHudPosition(d.hudPosId) end
+    if d.freezeEnabled ~= nil then freezeEnabled = d.freezeEnabled; freezeMod.setState(d.freezeEnabled, true) end
+    if d.freezeHL ~= nil then FREEZE_HIGHLIGHT_ENABLED = d.freezeHL end
     if d.menuTrans ~= nil then
         MENU_TRANSPARENCY = d.menuTrans
         holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = d.menuTrans, d.menuTrans, d.menuTrans
@@ -1494,8 +1631,10 @@ local function applyConfigData(d)
         local function k(name, fb) return (name and Enum.KeyCode[name]) or fb end
         MENU_KEY = k(d.binds.menu, MENU_KEY); CURSOR_KEY = k(d.binds.cursor, CURSOR_KEY)
         CAMERA_KEY = k(d.binds.camera, CAMERA_KEY); TELEPORT_KEY = k(d.binds.teleport, TELEPORT_KEY)
-        RESET_KEY = k(d.binds.reset, RESET_KEY); ESP_KEY = k(d.binds.esp, ESP_KEY)
-        CROSSHAIR_KEY = k(d.binds.crosshair, CROSSHAIR_KEY); FULLBRIGHT_KEY = k(d.binds.fullbright, FULLBRIGHT_KEY)
+        FREEZE_KEY = k(d.binds.freeze, FREEZE_KEY); RESET_KEY = k(d.binds.reset, RESET_KEY)
+        ESP_KEY = k(d.binds.esp, ESP_KEY); CROSSHAIR_KEY = k(d.binds.crosshair, CROSSHAIR_KEY)
+        FULLBRIGHT_KEY = k(d.binds.fullbright, FULLBRIGHT_KEY)
+        freezeMod.setDesc("Заморозка (" .. FREEZE_KEY.Name .. ")")
         updateFooter()
     end
     if d.crosshair then
@@ -1657,6 +1796,10 @@ connect(UIS.InputBegan, function(input, processed)
     elseif CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CROSSHAIR_KEY then chState.enabled = not chState.enabled; syncEditorUI()
     elseif FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == FULLBRIGHT_KEY then fbMod.setState(not fullbrightEnabled)
     elseif input.KeyCode == RESET_KEY then resetCharacter()
+    elseif input.KeyCode == FREEZE_KEY and freezeEnabled then
+        if mouse.Target then
+            toggleFreezeTarget(mouse.Target)
+        end
     elseif input.KeyCode == TELEPORT_KEY and not teleporting then
         local character = player.Character
         if not character or not mouse.Target then return end
