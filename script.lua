@@ -13,7 +13,7 @@ local mouse = player:GetMouse()
 local terrain = workspace.Terrain
 
 -- ============================================================
--- CONFIG & STATE (В ОДНОЙ ТАБЛИЦЕ, ЧТОБЫ НЕ УПИРАТЬСЯ В ЛИМИТ 200)
+-- CONFIG & STATE
 -- ============================================================
 local CFG = {
     THIRD_PERSON_DISTANCE = 15,
@@ -22,7 +22,6 @@ local CFG = {
     CAMERA_KEY = Enum.KeyCode.Three,
     TELEPORT_KEY = Enum.KeyCode.Z,
     RESET_KEY = Enum.KeyCode.T,
-    FREEZE_KEY = Enum.KeyCode.F,
     ESP_KEY = Enum.KeyCode.Unknown,
     CROSSHAIR_KEY = Enum.KeyCode.Unknown,
     FULLBRIGHT_KEY = Enum.KeyCode.Unknown,
@@ -33,7 +32,6 @@ local CFG = {
     MENU_BLUR_ENABLED = false,
     ANTI_AFK_ENABLED = false,
     ANTI_GRAB_ENABLED = false,
-    FREEZE_HIGHLIGHT_ENABLED = true,
 
     CONFIG_FOLDER = "ExtazyConfigs",
     AUTOLOAD_FILE = "ExtazyConfigs/_autoload.txt",
@@ -48,7 +46,6 @@ local CFG = {
     espEnabled = false,
     espColorId = 1,
     fullbrightEnabled = false,
-    freezeEnabled = true,
     thirdPerson = false,
     cursorFree = false,
     menuOpen = true,
@@ -144,6 +141,115 @@ local function connect(sig, fn)
     local c = sig:Connect(fn)
     table.insert(connections, c)
     return c
+end
+
+-- ============================================================
+-- VECTOR ICON BUILDER (НОРМАЛЬНЫЕ РИСУНКИ БЕЗ КВАДРАТИКОВ)
+-- ============================================================
+local function buildNavIcon(parent, catName, initialColor)
+    local root = Instance.new("Frame")
+    root.Name = "Icon"
+    root.AnchorPoint = Vector2.new(0.5, 0.5)
+    root.Position = UDim2.fromScale(0.5, 0.5)
+    root.Size = UDim2.fromOffset(16, 16)
+    root.BackgroundTransparency = 1
+    root.Parent = parent
+
+    local fills, strokes = {}, {}
+    local function addBox(w, h, x, y, r, rot, fill, thick)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Size = UDim2.fromOffset(w, h)
+        f.Position = UDim2.fromOffset(x, y)
+        f.Rotation = rot or 0
+        f.BorderSizePixel = 0
+        f.BackgroundColor3 = initialColor
+        f.BackgroundTransparency = fill and 0 or 1
+        f.Parent = root
+        if r and r > 0 then round(f, r) end
+        if fill then table.insert(fills, f) end
+        if thick then
+            local st = Instance.new("UIStroke")
+            st.Color = initialColor
+            st.Thickness = thick
+            st.Parent = f
+            table.insert(strokes, st)
+        end
+        return f
+    end
+
+    if catName == "Visual" then
+        -- Глаз
+        addBox(15, 9, 8, 8, 6, 0, false, 1.4)
+        addBox(5, 5, 8, 8, 99, 0, true)
+    elseif catName == "Crosshair" then
+        -- Прицел
+        addBox(10, 10, 8, 8, 99, 0, false, 1.3)
+        addBox(2, 4, 8, 2, 1, 0, true)
+        addBox(2, 4, 8, 14, 1, 0, true)
+        addBox(4, 2, 2, 8, 1, 0, true)
+        addBox(4, 2, 14, 8, 1, 0, true)
+        addBox(2, 2, 8, 8, 99, 0, true)
+    elseif catName == "World" then
+        -- Глобус
+        addBox(13, 13, 8, 8, 99, 0, false, 1.3)
+        addBox(13, 1.3, 8, 8, 0, 0, true)
+        addBox(6, 13, 8, 8, 99, 0, false, 1.2)
+    elseif catName == "Player" then
+        -- Силуэт игрока
+        addBox(6, 6, 8, 4.5, 99, 0, true)
+        addBox(12, 6, 8, 12.5, 4, 0, true)
+    elseif catName == "Binds" then
+        -- Клавиша / клавиатура
+        addBox(15, 11, 8, 8, 2.5, 0, false, 1.3)
+        addBox(2.5, 2, 4.5, 6, 1, 0, true)
+        addBox(2.5, 2, 8, 6, 1, 0, true)
+        addBox(2.5, 2, 11.5, 6, 1, 0, true)
+        addBox(8, 2, 8, 10, 1, 0, true)
+    elseif catName == "Themes" then
+        -- Палитра
+        addBox(13, 13, 8, 8, 99, 0, false, 1.3)
+        addBox(2.5, 2.5, 6, 6, 99, 0, true)
+        addBox(2.5, 2.5, 10.5, 6.5, 99, 0, true)
+        addBox(2.5, 2.5, 6.5, 10.5, 99, 0, true)
+    elseif catName == "Configs" then
+        -- Папка
+        addBox(6, 3, 5, 4.2, 1, 0, true)
+        addBox(14, 9.5, 8, 9.5, 2, 0, false, 1.4)
+        addBox(13, 1.2, 8, 6.5, 0, 0, true)
+    elseif catName == "Settings" then
+        -- Шестерёнка
+        addBox(10, 10, 8, 8, 99, 0, false, 1.4)
+        addBox(4, 4, 8, 8, 99, 0, true)
+        addBox(3, 15, 8, 8, 1, 0, true)
+        addBox(3, 15, 8, 8, 1, 90, true)
+        addBox(3, 15, 8, 8, 1, 45, true)
+        addBox(3, 15, 8, 8, 1, -45, true)
+        local centerCut = Instance.new("Frame")
+        centerCut.AnchorPoint = Vector2.new(0.5, 0.5)
+        centerCut.Size = UDim2.fromOffset(7, 7)
+        centerCut.Position = UDim2.fromOffset(8, 8)
+        centerCut.BackgroundColor3 = THEME.Card
+        centerCut.BorderSizePixel = 0
+        centerCut.ZIndex = 2
+        centerCut.Parent = root
+        round(centerCut, 99)
+        local dot = Instance.new("Frame")
+        dot.AnchorPoint = Vector2.new(0.5, 0.5)
+        dot.Size = UDim2.fromOffset(3, 3)
+        dot.Position = UDim2.fromScale(0.5, 0.5)
+        dot.BackgroundColor3 = initialColor
+        dot.BorderSizePixel = 0
+        dot.ZIndex = 3
+        dot.Parent = centerCut
+        round(dot, 99)
+        table.insert(fills, dot)
+    end
+
+    return function(color)
+        for _, f in ipairs(fills) do f.BackgroundColor3 = color end
+        for _, s in ipairs(strokes) do s.Color = color end
+    end
 end
 
 -- ============================================================
@@ -665,8 +771,8 @@ end
 local footer = Instance.new("TextLabel")
 local function updateFooter()
     footer.Text = string.format(
-        "Extazy v2.2 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — заморозка  •  %s — ресет",
-        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.FREEZE_KEY.Name, CFG.RESET_KEY.Name
+        "Extazy v2.3 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — телепорт  •  %s — ресет",
+        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.RESET_KEY.Name
     )
 end
 do
@@ -810,28 +916,8 @@ local function addSettingModeList(parent, items, selectedId, onSelect)
     end
 end
 
-local function addSettingToggle(parent, labelText, initialState, onChange)
-    local row = Instance.new("TextButton")
-    row.Size = UDim2.new(1, 0, 0, 22); row.BackgroundColor3 = THEME.Card; row.BorderSizePixel = 0
-    row.Text = ""; row.AutoButtonColor = false; row.Parent = parent; round(row, 3); stroke(row, THEME.Stroke, 1, 0.25)
-    local box = Instance.new("Frame"); box.Size = UDim2.fromOffset(12, 12); box.Position = UDim2.fromOffset(6, 5)
-    box.BorderSizePixel = 0; box.Parent = row; round(box, 2); local bs = stroke(box, THEME.Stroke, 1, 0)
-    local check = Instance.new("TextLabel"); check.Size = UDim2.fromScale(1, 1); check.BackgroundTransparency = 1
-    check.TextColor3 = Color3.fromRGB(14, 14, 16); check.Font = Enum.Font.GothamBlack; check.TextSize = 9; check.Parent = box
-    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -28, 1, 0); lbl.Position = UDim2.fromOffset(24, 0)
-    lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = THEME.Text
-    lbl.Font = Enum.Font.Gotham; lbl.TextSize = 10; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
-    local state = initialState
-    local function sync()
-        box.BackgroundColor3 = state and THEME.Accent or THEME.BG
-        bs.Color = state and THEME.Accent or THEME.Stroke; check.Text = state and "✓" or ""
-    end
-    sync()
-    row.Activated:Connect(function() state = not state; sync(); onChange(state) end)
-end
-
 -- ============================================================
--- FEATURE LOGIC (СГРУППИРОВАНО В ТАБЛИЦУ ORIG ДЛЯ ЭКОНОМИИ LOCAL)
+-- FEATURE LOGIC
 -- ============================================================
 local ORIG = {
     Fov = (workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView) or 70,
@@ -884,29 +970,78 @@ local function setFullbright(on)
     end
 end
 
-local espColor, espHighlights = COLOR_VALUES[1], {}
-local function applyHighlight(char)
-    if not CFG.espEnabled or not char then return end
-    local old = char:FindFirstChild("VisualESP")
-    if old then old.OutlineColor = espColor; old.FillColor = espColor; return end
-    local hl = Instance.new("Highlight")
-    hl.Name, hl.Adornee, hl.FillColor, hl.FillTransparency = "VisualESP", char, espColor, 0.78
-    hl.OutlineColor, hl.OutlineTransparency, hl.DepthMode, hl.Parent = espColor, 0.1, Enum.HighlightDepthMode.AlwaysOnTop, char
-    table.insert(espHighlights, hl)
-end
-local function setESP(on)
-    CFG.espEnabled = on
-    for _, hl in ipairs(espHighlights) do if hl and hl.Parent then hl:Destroy() end end
-    table.clear(espHighlights)
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player and p.Character then
-            local old = p.Character:FindFirstChild("VisualESP"); if old then old:Destroy() end
-            if on then applyHighlight(p.Character) end
+-- FIXED ESP (С АВТО-ОБНОВЛЕНИЕМ И ЧИСТКОЙ ЛИМИТА 31 HIGHLIGHT)
+local espColor = COLOR_VALUES[1]
+local espLoopThread = nil
+
+local function clearAllESP()
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Highlight") and obj.Name == "VisualESP" then
+            obj:Destroy()
         end
     end
 end
-for _, p in ipairs(Players:GetPlayers()) do if p ~= player then connect(p.CharacterAdded, function(c) if CFG.espEnabled then applyHighlight(c) end end) end end
-connect(Players.PlayerAdded, function(p) if p ~= player then connect(p.CharacterAdded, function(c) if CFG.espEnabled then applyHighlight(c) end end) end end)
+
+local function applyHighlight(char)
+    if not CFG.espEnabled or not char then return end
+    local old = char:FindFirstChild("VisualESP")
+    if old then
+        old.OutlineColor = espColor
+        old.FillColor = espColor
+        old.Adornee = char
+        return
+    end
+    local hl = Instance.new("Highlight")
+    hl.Name = "VisualESP"
+    hl.Adornee = char
+    hl.FillColor = espColor
+    hl.FillTransparency = 0.72
+    hl.OutlineColor = espColor
+    hl.OutlineTransparency = 0.05
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = char
+end
+
+local function setESP(on)
+    CFG.espEnabled = on
+    clearAllESP()
+    if not on then return end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            applyHighlight(p.Character)
+        end
+    end
+
+    if not espLoopThread then
+        espLoopThread = task.spawn(function()
+            while CFG.espEnabled do
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= player and p.Character then
+                        applyHighlight(p.Character)
+                    end
+                end
+                task.wait(1)
+            end
+            espLoopThread = nil
+        end)
+    end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= player then
+        connect(p.CharacterAdded, function(c)
+            if CFG.espEnabled then task.wait(0.2); applyHighlight(c) end
+        end)
+    end
+end
+connect(Players.PlayerAdded, function(p)
+    if p ~= player then
+        connect(p.CharacterAdded, function(c)
+            if CFG.espEnabled then task.wait(0.2); applyHighlight(c) end
+        end)
+    end
+end)
 
 -- CUSTOM GRAB LINE
 local lineNames = {
@@ -975,51 +1110,6 @@ do
     end
 end
 
--- FREEZE OBJECTS
-local frozenObjects = {}
-local function unfreezeAll()
-    for obj, data in pairs(frozenObjects) do
-        if obj and obj.Parent and obj:IsA("BasePart") then obj.Anchored = data.origAnchored end
-        if data.hl and data.hl.Parent then data.hl:Destroy() end
-    end
-    table.clear(frozenObjects)
-end
-local function toggleFreezeTarget(target)
-    if not target or not target:IsA("BasePart") then return end
-    for _, p in ipairs(Players:GetPlayers()) do if p.Character and target:IsDescendantOf(p.Character) then return end end
-    local model = target:FindFirstAncestorOfClass("Model")
-    local root = (model and model ~= workspace and not model:FindFirstChildOfClass("Humanoid")) and model or target
-    local parts = {}
-    if root:IsA("Model") then
-        for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then table.insert(parts, d) end end
-    else table.insert(parts, root) end
-    if #parts == 0 then return end
-    local already = false
-    for _, p in ipairs(parts) do if frozenObjects[p] then already = true; break end end
-    if already then
-        for _, p in ipairs(parts) do
-            local d = frozenObjects[p]
-            if d then
-                if p.Parent then p.Anchored = d.origAnchored end
-                if d.hl and d.hl.Parent then d.hl:Destroy() end
-                frozenObjects[p] = nil
-            end
-        end
-    else
-        local hl
-        if CFG.FREEZE_HIGHLIGHT_ENABLED then
-            hl = Instance.new("Highlight"); hl.Name = "ExtazyFreezeHL"; hl.Adornee = root
-            hl.FillColor = Color3.fromRGB(0, 215, 255); hl.FillTransparency = 0.82
-            hl.OutlineColor = Color3.fromRGB(0, 235, 255); hl.OutlineTransparency = 0.15
-            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent = root
-        end
-        for _, p in ipairs(parts) do
-            frozenObjects[p] = { origAnchored = p.Anchored, hl = hl }
-            p.AssemblyLinearVelocity = Vector3.zero; p.AssemblyAngularVelocity = Vector3.zero; p.Anchored = true
-        end
-    end
-end
-
 -- ANTI-GRAB
 local antiGrabConn = nil
 local function setAntiGrab(on)
@@ -1044,7 +1134,7 @@ local function setAntiGrab(on)
     end)
 end
 
--- WORLD EFFECTS (WATER, FOG, FPS BOOST, SKY, PALLET)
+-- WORLD EFFECTS
 local waterParts, fpsBoostSaved = {}, {}
 local function setNoWater(on)
     if on then
@@ -1201,7 +1291,6 @@ end
 
 do
     local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Configs", "Settings"}
-    local categoryShort = { Visual = "VS", Crosshair = "+", World = "WD", Player = "PL", Binds = "KB", Themes = "TH", Configs = "CF", Settings = "ST" }
     local categorySubs = {
         Visual = "Визуальные модули, линия и камера", Crosshair = "Редактор прицела в стиле Rivals",
         World = "Мир, небо, туман и оптимизация", Player = "Защита, движение, телепорт и HUD",
@@ -1213,7 +1302,8 @@ do
         for name, data in pairs(navButtons) do
             local isAct = (name == CFG.activeCategory)
             data.indicator.Visible = isAct; data.indicator.BackgroundColor3 = THEME.Accent
-            tween(data.btn, 0.14, { BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar, BackgroundTransparency = isAct and 0 or 1, TextColor3 = isAct and THEME.Accent or THEME.SubText })
+            tween(data.btn, 0.14, { BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar, BackgroundTransparency = isAct and 0 or 1 })
+            data.setIconColor(isAct and THEME.Accent or THEME.SubText)
             data.stroke.Color = isAct and THEME.Accent or THEME.Stroke; data.stroke.Transparency = isAct and 0.4 or 1
         end
     end
@@ -1225,13 +1315,23 @@ do
         local b = Instance.new("TextButton"); b.Size = UDim2.fromOffset(34, 28); b.Position = UDim2.new(0.5, -17, 0.5, -14)
         b.BackgroundColor3 = (cat == CFG.activeCategory) and THEME.Card or THEME.Sidebar
         b.BackgroundTransparency = (cat == CFG.activeCategory) and 0 or 1
-        b.BorderSizePixel = 0; b.Text = categoryShort[cat]
-        b.TextColor3 = (cat == CFG.activeCategory) and THEME.Accent or THEME.SubText
-        b.Font = Enum.Font.GothamBlack; b.TextSize = 11; b.AutoButtonColor = false; b.Parent = wrap; round(b, 6)
+        b.BorderSizePixel = 0; b.Text = ""; b.AutoButtonColor = false; b.Parent = wrap; round(b, 6)
         local bs = stroke(b, (cat == CFG.activeCategory) and THEME.Accent or THEME.Stroke, 1, (cat == CFG.activeCategory) and 0.4 or 1)
-        b.MouseEnter:Connect(function() if CFG.activeCategory ~= cat then tween(b, 0.12, { BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.35, TextColor3 = THEME.Text }) end end)
-        b.MouseLeave:Connect(function() if CFG.activeCategory ~= cat then tween(b, 0.12, { BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 1, TextColor3 = THEME.SubText }) end end)
-        navButtons[cat] = { btn = b, indicator = ind, stroke = bs }
+        local setIconColor = buildNavIcon(b, cat, (cat == CFG.activeCategory) and THEME.Accent or THEME.SubText)
+
+        b.MouseEnter:Connect(function()
+            if CFG.activeCategory ~= cat then
+                tween(b, 0.12, { BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.35 })
+                setIconColor(THEME.Text)
+            end
+        end)
+        b.MouseLeave:Connect(function()
+            if CFG.activeCategory ~= cat then
+                tween(b, 0.12, { BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 1 })
+                setIconColor(THEME.SubText)
+            end
+        end)
+        navButtons[cat] = { btn = b, indicator = ind, stroke = bs, setIconColor = setIconColor }
         b.Activated:Connect(function() CFG.activeCategory = cat; searchBox.Text = ""; refreshNav(); refreshModules() end)
     end
 end
@@ -1274,7 +1374,7 @@ local function addModule(opts)
 end
 
 -- ============================================================
--- MODULES (ХРАНИМ ССЫЛКИ В ТАБЛИЦЕ M)
+-- MODULES
 -- ============================================================
 local M = {}
 M.fov = addModule({ name = "FOV: 70", category = "Visual",
@@ -1324,17 +1424,6 @@ M.antiGrab = addModule({ name = "Anti-Grab", category = "Player", onToggle = fun
 M.tp = addModule({ name = string.format("Телепорт (%s)", CFG.TELEPORT_KEY.Name), category = "Player",
     settings = function(parent) addSettingSlider(parent, "Duration", 0.1, 1.5, CFG.TELEPORT_DURATION, 0.05, function(v) CFG.TELEPORT_DURATION = v end); return 28 end
 })
-M.freeze = addModule({ name = string.format("Заморозка (%s)", CFG.FREEZE_KEY.Name), category = "Player", defaultEnabled = true,
-    onToggle = function(on) CFG.freezeEnabled = on; if not on then unfreezeAll() end end,
-    settings = function(parent)
-        addSettingToggle(parent, "Подсветка", CFG.FREEZE_HIGHLIGHT_ENABLED, function(v) CFG.FREEZE_HIGHLIGHT_ENABLED = v end)
-        local unBtn = Instance.new("TextButton"); unBtn.Size = UDim2.new(1, 0, 0, 22)
-        unBtn.BackgroundColor3 = Color3.fromRGB(68, 28, 34); unBtn.BorderSizePixel = 0; unBtn.Text = "Разморозить всё"
-        unBtn.TextColor3 = Color3.fromRGB(255, 165, 175); unBtn.Font = Enum.Font.GothamBold; unBtn.TextSize = 10
-        unBtn.AutoButtonColor = false; unBtn.Parent = parent; round(unBtn, 3); stroke(unBtn, Color3.fromRGB(120, 48, 56), 1, 0.2)
-        unBtn.Activated:Connect(unfreezeAll); return 52
-    end
-})
 addModule({ name = "Anti-AFK", category = "Player", onToggle = function(on) CFG.ANTI_AFK_ENABLED = on end })
 M.ws = addModule({ name = "WalkSpeed: 16", category = "Player",
     onToggle = function(on) local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = on and CFG.wsValue or 16 end end,
@@ -1363,7 +1452,6 @@ do
     registerBind("Курсор", function() return CFG.CURSOR_KEY end, function(k) CFG.CURSOR_KEY = k end, function() M.cursor.setDesc("Курсор (" .. CFG.CURSOR_KEY.Name .. ")"); updateFooter() end)
     registerBind("3-е лицо", function() return CFG.CAMERA_KEY end, function(k) CFG.CAMERA_KEY = k end, function() M.cam.setDesc("3-е лицо (" .. CFG.CAMERA_KEY.Name .. ")"); updateFooter() end)
     registerBind("Телепорт", function() return CFG.TELEPORT_KEY end, function(k) CFG.TELEPORT_KEY = k end, function() M.tp.setDesc("Телепорт (" .. CFG.TELEPORT_KEY.Name .. ")"); updateFooter() end)
-    registerBind("Заморозка", function() return CFG.FREEZE_KEY end, function(k) CFG.FREEZE_KEY = k end, function() M.freeze.setDesc("Заморозка (" .. CFG.FREEZE_KEY.Name .. ")"); updateFooter() end)
     registerBind("Ресет", function() return CFG.RESET_KEY end, function(k) CFG.RESET_KEY = k end, function() M.reset.setDesc("Ресет (" .. CFG.RESET_KEY.Name .. ")"); updateFooter() end)
     registerBind("ESP", function() return CFG.ESP_KEY end, function(k) CFG.ESP_KEY = k end)
     registerBind("Прицел", function() return CFG.CROSSHAIR_KEY end, function(k) CFG.CROSSHAIR_KEY = k end)
@@ -1401,7 +1489,6 @@ local function resetAllFeatures()
     local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = 16 end
     M.ws.setState(false, true); CFG.ANTI_AFK_ENABLED = false
     setAntiGrab(false); M.antiGrab.setState(false, true)
-    unfreezeAll()
 end
 
 local function unloadScript()
@@ -1438,10 +1525,10 @@ do
             skyMode = CFG.skyMode, clockTime = Lighting.ClockTime, walkSpeed = CFG.wsValue, antiAfk = CFG.ANTI_AFK_ENABLED,
             antiGrab = CFG.ANTI_GRAB_ENABLED, hudVisible = statsHud.Visible, hudPosId = CFG.hudPosId,
             menuTrans = CFG.MENU_TRANSPARENCY, uiScale = CFG.UI_SCALE_MULT, menuBlur = CFG.MENU_BLUR_ENABLED,
-            tpDuration = CFG.TELEPORT_DURATION, freezeEnabled = CFG.freezeEnabled, freezeHL = CFG.FREEZE_HIGHLIGHT_ENABLED,
+            tpDuration = CFG.TELEPORT_DURATION,
             binds = {
                 menu = CFG.MENU_KEY.Name, cursor = CFG.CURSOR_KEY.Name, camera = CFG.CAMERA_KEY.Name, teleport = CFG.TELEPORT_KEY.Name,
-                freeze = CFG.FREEZE_KEY.Name, reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name, crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
+                reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name, crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
             },
             crosshair = {
                 enabled = chState.enabled, size = chState.size, gap = chState.gap, thick = chState.thick,
@@ -1456,23 +1543,21 @@ do
         if type(d) ~= "table" then return end
         if d.themeIdx and THEME_PRESETS[d.themeIdx] then applyTheme(d.themeIdx) end
         if d.fov then setFov(d.fov); M.fov.setDesc("FOV: " .. tostring(currentFov)); M.fov.setState(d.fov ~= ORIG.Fov, true) end
-        if d.palletMode ~= nil then applyPallet(d.palletMode); M.pallet.setDesc("Паллета: " .. palletNames[CFG.palletMode]); M.pallet.setState(CFG.palletMode ~= 0, true) end
-        if d.lineMode ~= nil then applyLineMode(d.lineMode); M.line.setDesc("Линия: " .. lineNames[CFG.lineMode]); M.line.setState(CFG.lineMode ~= 0, true) end
+        if d.palletMode ~= nil then applyPallet(d.palletMode); M.pallet.setDesc("Паллета: " .. palletNames[CFG.palletMode]); M.pallet.setState(d.palletMode ~= 0, true) end
+        if d.lineMode ~= nil then applyLineMode(d.lineMode); M.line.setDesc("Линия: " .. lineNames[CFG.lineMode]); M.line.setState(d.lineMode ~= 0, true) end
         if d.espColorId ~= nil and COLOR_VALUES[d.espColorId] then CFG.espColorId = d.espColorId; espColor = COLOR_VALUES[CFG.espColorId]; M.esp.setDesc("ESP: " .. COLOR_NAMES[CFG.espColorId]) end
         if d.espEnabled ~= nil then setESP(d.espEnabled); M.esp.setState(d.espEnabled, true) end
         if d.fullbright ~= nil then setFullbright(d.fullbright); M.fb.setState(d.fullbright, true) end
         if d.ccSat ~= nil then colorCorrection.Saturation = d.ccSat end
         if d.ccCon ~= nil then colorCorrection.Contrast = d.ccCon end
         if d.ccEnabled ~= nil then colorCorrection.Enabled = d.ccEnabled; M.cc.setState(d.ccEnabled, true) end
-        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]); M.sky.setState(CFG.skyMode ~= 0, true) end
+        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]); M.sky.setState(d.skyMode ~= 0, true) end
         if d.clockTime ~= nil then Lighting.ClockTime = d.clockTime; M.time.setDesc(string.format("Время: %.1f", d.clockTime)) end
         if d.walkSpeed ~= nil then CFG.wsValue = d.walkSpeed; M.ws.setDesc("WalkSpeed: " .. CFG.wsValue) end
         if d.antiAfk ~= nil then CFG.ANTI_AFK_ENABLED = d.antiAfk end
         if d.antiGrab ~= nil then setAntiGrab(d.antiGrab); M.antiGrab.setState(d.antiGrab, true) end
         if d.hudVisible ~= nil then statsHud.Visible = d.hudVisible end
         if d.hudPosId ~= nil then setHudPosition(d.hudPosId) end
-        if d.freezeEnabled ~= nil then CFG.freezeEnabled = d.freezeEnabled; M.freeze.setState(d.freezeEnabled, true) end
-        if d.freezeHL ~= nil then CFG.FREEZE_HIGHLIGHT_ENABLED = d.freezeHL end
         if d.menuTrans ~= nil then CFG.MENU_TRANSPARENCY = d.menuTrans; holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = d.menuTrans, d.menuTrans, d.menuTrans end
         if d.uiScale ~= nil then CFG.UI_SCALE_MULT = d.uiScale end
         if d.menuBlur ~= nil then CFG.MENU_BLUR_ENABLED = d.menuBlur; menuBlur.Enabled = d.menuBlur and holder.Visible; menuBlur.Size = (d.menuBlur and holder.Visible) and 10 or 0 end
@@ -1481,10 +1566,9 @@ do
             local function k(name, fb) return (name and Enum.KeyCode[name]) or fb end
             CFG.MENU_KEY = k(d.binds.menu, CFG.MENU_KEY); CFG.CURSOR_KEY = k(d.binds.cursor, CFG.CURSOR_KEY)
             CFG.CAMERA_KEY = k(d.binds.camera, CFG.CAMERA_KEY); CFG.TELEPORT_KEY = k(d.binds.teleport, CFG.TELEPORT_KEY)
-            CFG.FREEZE_KEY = k(d.binds.freeze, CFG.FREEZE_KEY); CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY)
-            CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY); CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY)
-            CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
-            M.freeze.setDesc("Заморозка (" .. CFG.FREEZE_KEY.Name .. ")"); updateFooter()
+            CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY); CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY)
+            CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY); CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
+            updateFooter()
         end
         if d.crosshair then
             for key, val in pairs(d.crosshair) do
@@ -1612,12 +1696,11 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == CFG.MENU_KEY then setMenu(not CFG.menuOpen)
     elseif input.KeyCode == CFG.CURSOR_KEY then setCursor(not CFG.cursorFree)
     elseif input.KeyCode == CFG.CAMERA_KEY then switchCamera()
-    elseif CFG.ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ESP_KEY then M.esp.setState(not CFG.espEnabled)
+    elseif CFG.ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ESP_KEY then
+        M.esp.setState(not CFG.espEnabled, false)
     elseif CFG.CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.CROSSHAIR_KEY then chState.enabled = not chState.enabled; syncEditorUI()
     elseif CFG.FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.FULLBRIGHT_KEY then M.fb.setState(not CFG.fullbrightEnabled)
     elseif input.KeyCode == CFG.RESET_KEY then resetCharacter()
-    elseif input.KeyCode == CFG.FREEZE_KEY and CFG.freezeEnabled then
-        if mouse.Target then toggleFreezeTarget(mouse.Target) end
     elseif input.KeyCode == CFG.TELEPORT_KEY and not teleporting then
         local character = player.Character; if not character or not mouse.Target then return end
         local root = character:FindFirstChild("HumanoidRootPart")
