@@ -422,7 +422,7 @@ end)
 -- ============================================================
 local holder = Instance.new("Frame")
 holder.Name = "Main"; holder.AnchorPoint = Vector2.new(0.5, 0.5)
-holder.Size = UDim2.fromOffset(620, 420); holder.Position = UDim2.new(0.5, 0, 0.5, 0)
+holder.Size = UDim2.fromOffset(620, 404); holder.Position = UDim2.new(0.5, 0, 0.5, 0)
 holder.BackgroundColor3 = THEME.BG; holder.BackgroundTransparency = CFG.MENU_TRANSPARENCY
 holder.BorderSizePixel = 0; holder.ClipsDescendants = true; holder.Parent = gui
 round(holder, 8); stroke(holder, THEME.Stroke, 1.1, 0)
@@ -433,15 +433,15 @@ do
     connect(RunService.RenderStepped, function()
         local cam = workspace.CurrentCamera
         if cam then
-            local base = math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 440)
+            local base = math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 424)
             scale.Scale = math.clamp(base * CFG.UI_SCALE_MULT, 0.5, 1.35)
         end
     end)
 end
 
--- SIDEBAR
+-- SIDEBAR (full height)
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 52, 1, -20); sidebar.BackgroundColor3 = THEME.Sidebar
+sidebar.Size = UDim2.new(0, 52, 1, 0); sidebar.BackgroundColor3 = THEME.Sidebar
 sidebar.BackgroundTransparency = CFG.MENU_TRANSPARENCY; sidebar.BorderSizePixel = 0; sidebar.Parent = holder
 
 local navList = Instance.new("ScrollingFrame")
@@ -474,7 +474,7 @@ do
     navLayout.Padding = UDim.new(0, 4); navLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     navLayout.SortOrder = Enum.SortOrder.LayoutOrder; navLayout.Parent = navList
 
-    exitBtn.Size = UDim2.fromOffset(34, 26); exitBtn.Position = UDim2.new(0.5, -17, 1, -32)
+    exitBtn.Size = UDim2.fromOffset(34, 26); exitBtn.Position = UDim2.new(0.5, -17, 1, -34)
     exitBtn.BackgroundColor3 = THEME.Card; exitBtn.BorderSizePixel = 0; exitBtn.Text = "×"
     exitBtn.TextColor3 = THEME.SubText; exitBtn.Font = Enum.Font.GothamBold; exitBtn.TextSize = 16
     exitBtn.AutoButtonColor = false; exitBtn.Parent = sidebar; round(exitBtn, 6); stroke(exitBtn, THEME.Stroke, 1, 0.2)
@@ -524,10 +524,10 @@ do
     closeTopBtn.MouseLeave:Connect(function() tween(closeTopBtn, 0.14, {BackgroundColor3 = THEME.BG, TextColor3 = THEME.SubText}) end)
 end
 
--- MODULE GRID
+-- MODULE GRID (stretched to bottom)
 local content = Instance.new("ScrollingFrame")
 do
-    content.Size = UDim2.new(1, -66, 1, -74); content.Position = UDim2.fromOffset(59, 50)
+    content.Size = UDim2.new(1, -66, 1, -56); content.Position = UDim2.fromOffset(59, 50)
     content.BackgroundTransparency = 1; content.BorderSizePixel = 0; content.ScrollBarThickness = 2
     content.ScrollBarImageColor3 = THEME.Accent; content.AutomaticCanvasSize = Enum.AutomaticSize.Y
     content.CanvasSize = UDim2.new(0, 0, 0, 0); content.Parent = holder
@@ -545,7 +545,7 @@ end
 -- CROSSHAIR EDITOR PAGE
 -- ============================================================
 local chEditor = Instance.new("Frame")
-chEditor.Name = "CrosshairEditor"; chEditor.Size = UDim2.new(1, -66, 1, -74)
+chEditor.Name = "CrosshairEditor"; chEditor.Size = UDim2.new(1, -66, 1, -56)
 chEditor.Position = UDim2.fromOffset(59, 50); chEditor.BackgroundTransparency = 1
 chEditor.Visible = false; chEditor.Parent = holder
 
@@ -743,7 +743,7 @@ local cfgStatus = Instance.new("TextLabel")
 local cfgList = Instance.new("ScrollingFrame")
 
 do
-    cfgPage.Name = "ConfigsPage"; cfgPage.Size = UDim2.new(1, -66, 1, -74)
+    cfgPage.Name = "ConfigsPage"; cfgPage.Size = UDim2.new(1, -66, 1, -56)
     cfgPage.Position = UDim2.fromOffset(59, 50); cfgPage.BackgroundTransparency = 1
     cfgPage.Visible = false; cfgPage.Parent = holder
 
@@ -791,26 +791,8 @@ do
     onThemeChange(function() tween(cfgList, 0.18, { ScrollBarImageColor3 = THEME.Accent }) end)
 end
 
--- BOTTOM STATUS BAR
-local footer = Instance.new("TextLabel")
-local function updateFooter()
-    footer.Text = string.format(
-        "Extazy v2.8 | %s меню • %s курсор • %s камера • %s тп • %s доска • %s зум • %s ресет",
-        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.PALLET_KEY.Name, CFG.ZOOM_KEY.Name, CFG.RESET_KEY.Name
-    )
-end
-do
-    local bottomBar = Instance.new("Frame")
-    bottomBar.Size = UDim2.new(1, 0, 0, 20); bottomBar.Position = UDim2.new(0, 0, 1, -20)
-    bottomBar.BackgroundColor3 = THEME.Sidebar; bottomBar.BorderSizePixel = 0; bottomBar.Parent = holder
-    local bottomDivider = Instance.new("Frame")
-    bottomDivider.Size = UDim2.new(1, 0, 0, 1); bottomDivider.BackgroundColor3 = THEME.Stroke
-    bottomDivider.BorderSizePixel = 0; bottomDivider.Parent = bottomBar
-    footer.Size = UDim2.new(1, -12, 1, 0); footer.Position = UDim2.fromOffset(6, 0)
-    footer.BackgroundTransparency = 1; footer.TextColor3 = THEME.SubText
-    footer.Font = Enum.Font.Gotham; footer.TextSize = 10; footer.TextXAlignment = Enum.TextXAlignment.Center; footer.Parent = bottomBar
-    updateFooter()
-end
+-- No-op footer updater (bottom binds bar removed)
+local function updateFooter() end
 
 -- FLOATING SETTINGS PANEL
 local settingsPanel = Instance.new("Frame")
@@ -862,7 +844,7 @@ do
     local setScale = Instance.new("UIScale"); setScale.Parent = settingsPanel
     connect(RunService.RenderStepped, function()
         local cam = workspace.CurrentCamera
-        if cam then setScale.Scale = math.clamp(math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 440) * CFG.UI_SCALE_MULT, 0.5, 1.35) end
+        if cam then setScale.Scale = math.clamp(math.min(1, (cam.ViewportSize.X - 20) / 640, (cam.ViewportSize.Y - 20) / 424) * CFG.UI_SCALE_MULT, 0.5, 1.35) end
     end)
 
     local setHeader = Instance.new("Frame")
