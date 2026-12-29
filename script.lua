@@ -22,6 +22,7 @@ local CFG = {
     CAMERA_KEY = Enum.KeyCode.Three,
     TELEPORT_KEY = Enum.KeyCode.Z,
     RESET_KEY = Enum.KeyCode.T,
+    PALLET_KEY = Enum.KeyCode.Two,
     ESP_KEY = Enum.KeyCode.Unknown,
     CROSSHAIR_KEY = Enum.KeyCode.Unknown,
     FULLBRIGHT_KEY = Enum.KeyCode.Unknown,
@@ -144,7 +145,7 @@ local function connect(sig, fn)
 end
 
 -- ============================================================
--- VECTOR ICON BUILDER (НОРМАЛЬНЫЕ РИСУНКИ БЕЗ КВАДРАТИКОВ)
+-- VECTOR ICON BUILDER
 -- ============================================================
 local function buildNavIcon(parent, catName, initialColor)
     local root = Instance.new("Frame")
@@ -179,11 +180,9 @@ local function buildNavIcon(parent, catName, initialColor)
     end
 
     if catName == "Visual" then
-        -- Глаз
         addBox(15, 9, 8, 8, 6, 0, false, 1.4)
         addBox(5, 5, 8, 8, 99, 0, true)
     elseif catName == "Crosshair" then
-        -- Прицел
         addBox(10, 10, 8, 8, 99, 0, false, 1.3)
         addBox(2, 4, 8, 2, 1, 0, true)
         addBox(2, 4, 8, 14, 1, 0, true)
@@ -191,34 +190,28 @@ local function buildNavIcon(parent, catName, initialColor)
         addBox(4, 2, 14, 8, 1, 0, true)
         addBox(2, 2, 8, 8, 99, 0, true)
     elseif catName == "World" then
-        -- Глобус
         addBox(13, 13, 8, 8, 99, 0, false, 1.3)
         addBox(13, 1.3, 8, 8, 0, 0, true)
         addBox(6, 13, 8, 8, 99, 0, false, 1.2)
     elseif catName == "Player" then
-        -- Силуэт игрока
         addBox(6, 6, 8, 4.5, 99, 0, true)
         addBox(12, 6, 8, 12.5, 4, 0, true)
     elseif catName == "Binds" then
-        -- Клавиша / клавиатура
         addBox(15, 11, 8, 8, 2.5, 0, false, 1.3)
         addBox(2.5, 2, 4.5, 6, 1, 0, true)
         addBox(2.5, 2, 8, 6, 1, 0, true)
         addBox(2.5, 2, 11.5, 6, 1, 0, true)
         addBox(8, 2, 8, 10, 1, 0, true)
     elseif catName == "Themes" then
-        -- Палитра
         addBox(13, 13, 8, 8, 99, 0, false, 1.3)
         addBox(2.5, 2.5, 6, 6, 99, 0, true)
         addBox(2.5, 2.5, 10.5, 6.5, 99, 0, true)
         addBox(2.5, 2.5, 6.5, 10.5, 99, 0, true)
     elseif catName == "Configs" then
-        -- Папка
         addBox(6, 3, 5, 4.2, 1, 0, true)
         addBox(14, 9.5, 8, 9.5, 2, 0, false, 1.4)
         addBox(13, 1.2, 8, 6.5, 0, 0, true)
     elseif catName == "Settings" then
-        -- Шестерёнка
         addBox(10, 10, 8, 8, 99, 0, false, 1.4)
         addBox(4, 4, 8, 8, 99, 0, true)
         addBox(3, 15, 8, 8, 1, 0, true)
@@ -771,8 +764,8 @@ end
 local footer = Instance.new("TextLabel")
 local function updateFooter()
     footer.Text = string.format(
-        "Extazy v2.3 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — телепорт  •  %s — ресет",
-        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.RESET_KEY.Name
+        "Extazy v2.4 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — доска  •  %s — ресет",
+        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.PALLET_KEY.Name, CFG.RESET_KEY.Name
     )
 end
 do
@@ -970,7 +963,30 @@ local function setFullbright(on)
     end
 end
 
--- FIXED ESP (С АВТО-ОБНОВЛЕНИЕМ И ЧИСТКОЙ ЛИМИТА 31 HIGHLIGHT)
+-- SPAWN PALLET (ДОСКА)
+local spawningPallet = false
+local function spawnPallet()
+    if spawningPallet then return end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local menuToys = ReplicatedStorage:FindFirstChild("MenuToys")
+    local spawnRemote = menuToys and menuToys:FindFirstChild("SpawnToyRemoteFunction")
+    if not spawnRemote then return end
+
+    spawningPallet = true
+    local spawnCF = hrp.CFrame * CFrame.new(0, 2, -6)
+    local rot = Vector3.new(0, 0, 0)
+    task.spawn(function()
+        local ok = pcall(function() spawnRemote:InvokeServer("Pallet", spawnCF, rot) end)
+        if not ok then pcall(function() spawnRemote:InvokeServer("Palette", spawnCF, rot) end) end
+        task.wait(0.25)
+        spawningPallet = false
+    end)
+end
+
+-- FIXED ESP
 local espColor = COLOR_VALUES[1]
 local espLoopThread = nil
 
@@ -1293,7 +1309,7 @@ do
     local categories = {"Visual", "Crosshair", "World", "Player", "Binds", "Themes", "Configs", "Settings"}
     local categorySubs = {
         Visual = "Визуальные модули, линия и камера", Crosshair = "Редактор прицела в стиле Rivals",
-        World = "Мир, небо, туман и оптимизация", Player = "Защита, движение, телепорт и HUD",
+        World = "Мир, небо, туман и оптимизация", Player = "Защита, движение, спавн и HUD",
         Binds = "Назначение горячих клавиш", Themes = "Цветовые акценты Extazy",
         Configs = "Сохранение, загрузка и автозагрузка", Settings = "Прозрачность, масштаб и сброс",
     }
@@ -1424,6 +1440,7 @@ M.antiGrab = addModule({ name = "Anti-Grab", category = "Player", onToggle = fun
 M.tp = addModule({ name = string.format("Телепорт (%s)", CFG.TELEPORT_KEY.Name), category = "Player",
     settings = function(parent) addSettingSlider(parent, "Duration", 0.1, 1.5, CFG.TELEPORT_DURATION, 0.05, function(v) CFG.TELEPORT_DURATION = v end); return 28 end
 })
+M.spawnPallet = addModule({ name = string.format("Спавн доски (%s)", CFG.PALLET_KEY.Name), category = "Player", customClick = spawnPallet })
 addModule({ name = "Anti-AFK", category = "Player", onToggle = function(on) CFG.ANTI_AFK_ENABLED = on end })
 M.ws = addModule({ name = "WalkSpeed: 16", category = "Player",
     onToggle = function(on) local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = on and CFG.wsValue or 16 end end,
@@ -1452,6 +1469,7 @@ do
     registerBind("Курсор", function() return CFG.CURSOR_KEY end, function(k) CFG.CURSOR_KEY = k end, function() M.cursor.setDesc("Курсор (" .. CFG.CURSOR_KEY.Name .. ")"); updateFooter() end)
     registerBind("3-е лицо", function() return CFG.CAMERA_KEY end, function(k) CFG.CAMERA_KEY = k end, function() M.cam.setDesc("3-е лицо (" .. CFG.CAMERA_KEY.Name .. ")"); updateFooter() end)
     registerBind("Телепорт", function() return CFG.TELEPORT_KEY end, function(k) CFG.TELEPORT_KEY = k end, function() M.tp.setDesc("Телепорт (" .. CFG.TELEPORT_KEY.Name .. ")"); updateFooter() end)
+    registerBind("Спавн доски", function() return CFG.PALLET_KEY end, function(k) CFG.PALLET_KEY = k end, function() M.spawnPallet.setDesc("Спавн доски (" .. CFG.PALLET_KEY.Name .. ")"); updateFooter() end)
     registerBind("Ресет", function() return CFG.RESET_KEY end, function(k) CFG.RESET_KEY = k end, function() M.reset.setDesc("Ресет (" .. CFG.RESET_KEY.Name .. ")"); updateFooter() end)
     registerBind("ESP", function() return CFG.ESP_KEY end, function(k) CFG.ESP_KEY = k end)
     registerBind("Прицел", function() return CFG.CROSSHAIR_KEY end, function(k) CFG.CROSSHAIR_KEY = k end)
@@ -1522,13 +1540,22 @@ do
             themeIdx = CFG.currentThemeIdx, fov = currentFov, palletMode = CFG.palletMode, lineMode = CFG.lineMode,
             espEnabled = CFG.espEnabled, espColorId = CFG.espColorId, fullbright = CFG.fullbrightEnabled,
             ccEnabled = colorCorrection.Enabled, ccSat = colorCorrection.Saturation, ccCon = colorCorrection.Contrast,
-            skyMode = CFG.skyMode, clockTime = Lighting.ClockTime, walkSpeed = CFG.wsValue, antiAfk = CFG.ANTI_AFK_ENABLED,
+
+            -- World tab
+            noWater = M.water.getState(),
+            noFog = M.fog.getState(),
+            fpsBoost = M.fpsBoost.getState(),
+            timeEnabled = M.time.getState(),
+            clockTime = Lighting.ClockTime,
+            skyMode = CFG.skyMode,
+
+            walkSpeed = CFG.wsValue, antiAfk = CFG.ANTI_AFK_ENABLED,
             antiGrab = CFG.ANTI_GRAB_ENABLED, hudVisible = statsHud.Visible, hudPosId = CFG.hudPosId,
             menuTrans = CFG.MENU_TRANSPARENCY, uiScale = CFG.UI_SCALE_MULT, menuBlur = CFG.MENU_BLUR_ENABLED,
             tpDuration = CFG.TELEPORT_DURATION,
             binds = {
                 menu = CFG.MENU_KEY.Name, cursor = CFG.CURSOR_KEY.Name, camera = CFG.CAMERA_KEY.Name, teleport = CFG.TELEPORT_KEY.Name,
-                reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name, crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
+                pallet = CFG.PALLET_KEY.Name, reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name, crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
             },
             crosshair = {
                 enabled = chState.enabled, size = chState.size, gap = chState.gap, thick = chState.thick,
@@ -1551,8 +1578,22 @@ do
         if d.ccSat ~= nil then colorCorrection.Saturation = d.ccSat end
         if d.ccCon ~= nil then colorCorrection.Contrast = d.ccCon end
         if d.ccEnabled ~= nil then colorCorrection.Enabled = d.ccEnabled; M.cc.setState(d.ccEnabled, true) end
-        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]); M.sky.setState(d.skyMode ~= 0, true) end
-        if d.clockTime ~= nil then Lighting.ClockTime = d.clockTime; M.time.setDesc(string.format("Время: %.1f", d.clockTime)) end
+
+        -- World tab
+        if d.noWater ~= nil then setNoWater(d.noWater); M.water.setState(d.noWater, true) end
+        if d.noFog ~= nil then setNoFog(d.noFog); M.fog.setState(d.noFog, true) end
+        if d.fpsBoost ~= nil then setFpsBoost(d.fpsBoost); M.fpsBoost.setState(d.fpsBoost, true) end
+        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]); M.sky.setState(CFG.skyMode ~= 0, true) end
+        if d.clockTime ~= nil then
+            Lighting.ClockTime = d.clockTime
+            M.time.setDesc(string.format("Время: %.1f", d.clockTime))
+            if d.timeEnabled ~= nil then
+                M.time.setState(d.timeEnabled, true)
+            else
+                M.time.setState(d.clockTime ~= ORIG.ClockTime, true)
+            end
+        end
+
         if d.walkSpeed ~= nil then CFG.wsValue = d.walkSpeed; M.ws.setDesc("WalkSpeed: " .. CFG.wsValue) end
         if d.antiAfk ~= nil then CFG.ANTI_AFK_ENABLED = d.antiAfk end
         if d.antiGrab ~= nil then setAntiGrab(d.antiGrab); M.antiGrab.setState(d.antiGrab, true) end
@@ -1566,8 +1607,10 @@ do
             local function k(name, fb) return (name and Enum.KeyCode[name]) or fb end
             CFG.MENU_KEY = k(d.binds.menu, CFG.MENU_KEY); CFG.CURSOR_KEY = k(d.binds.cursor, CFG.CURSOR_KEY)
             CFG.CAMERA_KEY = k(d.binds.camera, CFG.CAMERA_KEY); CFG.TELEPORT_KEY = k(d.binds.teleport, CFG.TELEPORT_KEY)
-            CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY); CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY)
-            CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY); CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
+            CFG.PALLET_KEY = k(d.binds.pallet, CFG.PALLET_KEY); CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY)
+            CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY); CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY)
+            CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
+            M.spawnPallet.setDesc("Спавн доски (" .. CFG.PALLET_KEY.Name .. ")")
             updateFooter()
         end
         if d.crosshair then
@@ -1696,8 +1739,8 @@ connect(UIS.InputBegan, function(input, processed)
     if input.KeyCode == CFG.MENU_KEY then setMenu(not CFG.menuOpen)
     elseif input.KeyCode == CFG.CURSOR_KEY then setCursor(not CFG.cursorFree)
     elseif input.KeyCode == CFG.CAMERA_KEY then switchCamera()
-    elseif CFG.ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ESP_KEY then
-        M.esp.setState(not CFG.espEnabled, false)
+    elseif CFG.PALLET_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.PALLET_KEY then spawnPallet()
+    elseif CFG.ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ESP_KEY then M.esp.setState(not CFG.espEnabled, false)
     elseif CFG.CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.CROSSHAIR_KEY then chState.enabled = not chState.enabled; syncEditorUI()
     elseif CFG.FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.FULLBRIGHT_KEY then M.fb.setState(not CFG.fullbrightEnabled)
     elseif input.KeyCode == CFG.RESET_KEY then resetCharacter()
