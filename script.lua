@@ -23,6 +23,8 @@ local CFG = {
     TELEPORT_KEY = Enum.KeyCode.Z,
     RESET_KEY = Enum.KeyCode.T,
     PALLET_KEY = Enum.KeyCode.Two,
+    ZOOM_KEY = Enum.KeyCode.C,
+    ZOOM_DEFAULT_FOV = 35,
     ESP_KEY = Enum.KeyCode.Unknown,
     CROSSHAIR_KEY = Enum.KeyCode.Unknown,
     FULLBRIGHT_KEY = Enum.KeyCode.Unknown,
@@ -43,6 +45,7 @@ local CFG = {
     hudPosId = 0,
     wsValue = 16,
     skyMode = 0,
+    customSkyId = "",
     palletMode = 0,
     espEnabled = false,
     espColorId = 1,
@@ -764,8 +767,8 @@ end
 local footer = Instance.new("TextLabel")
 local function updateFooter()
     footer.Text = string.format(
-        "Extazy v2.4 | FTAP  •  %s — меню  •  %s — курсор  •  %s — камера  •  %s — тп  •  %s — доска  •  %s — ресет",
-        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.PALLET_KEY.Name, CFG.RESET_KEY.Name
+        "Extazy v2.6 | %s меню • %s курсор • %s камера • %s тп • %s доска • %s зум • %s ресет",
+        CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.PALLET_KEY.Name, CFG.ZOOM_KEY.Name, CFG.RESET_KEY.Name
     )
 end
 do
@@ -940,6 +943,42 @@ local function setFov(value)
     currentFov = math.clamp(math.round(value), 30, 120)
     if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = currentFov end
 end
+
+-- SMOOTH ZOOM (OptiFine style: hold C + MouseWheel)
+local zoomState = {
+    active = false,
+    targetFov = CFG.ZOOM_DEFAULT_FOV,
+    currentFov = currentFov,
+    prevMinZoom = nil,
+    prevMaxZoom = nil,
+}
+
+connect(RunService.RenderStepped, function(dt)
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local goal = zoomState.active and zoomState.targetFov or currentFov
+    if math.abs(zoomState.currentFov - goal) > 0.05 then
+        zoomState.currentFov += (goal - zoomState.currentFov) * math.min(1, dt * 12)
+        cam.FieldOfView = zoomState.currentFov
+    end
+end)
+
+connect(UIS.InputChanged, function(input)
+    if zoomState.active and input.UserInputType == Enum.UserInputType.MouseWheel then
+        zoomState.targetFov = math.clamp(zoomState.targetFov - input.Position.Z * 5, 5, 65)
+    end
+end)
+
+connect(UIS.InputEnded, function(input)
+    if input.KeyCode == CFG.ZOOM_KEY and zoomState.active then
+        zoomState.active = false
+        if zoomState.prevMinZoom then
+            player.CameraMinZoomDistance = zoomState.prevMinZoom
+            player.CameraMaxZoomDistance = zoomState.prevMaxZoom
+            zoomState.prevMinZoom, zoomState.prevMaxZoom = nil, nil
+        end
+    end
+end)
 
 local switchCameraCallback
 local function switchCamera()
@@ -1197,8 +1236,16 @@ local function setFpsBoost(on)
     end
 end
 
-local skyModes = { [0] = "Оригинал", [1] = "Космос", [2] = "Луна", [3] = "Серые облака" }
+local skyModes = { [0] = "Оригинал", [1] = "Космос", [2] = "Луна", [3] = "Серые облака", [4] = "Свой ID" }
 local customSky = nil
+local function formatSkyId(raw)
+    local digits = tostring(raw or ""):match("%d+")
+    if digits and #digits > 0 then
+        return "rbxassetid://" .. digits
+    end
+    return nil
+end
+
 local function applySky(id)
     local presets = {
         [1] = { Bk = "rbxassetid://159454299", Dn = "rbxassetid://159454296", Ft = "rbxassetid://159454293", Lf = "rbxassetid://159454286", Rt = "rbxassetid://159454300", Up = "rbxassetid://159454288" },
@@ -1207,12 +1254,24 @@ local function applySky(id)
     }
     CFG.skyMode = id
     if customSky then customSky:Destroy(); customSky = nil end
-    if id == 0 then if ORIG.Sky then ORIG.Sky.Parent = Lighting end; return end
+    if id == 0 then
+        if ORIG.Sky then ORIG.Sky.Parent = Lighting end
+        return
+    end
     if ORIG.Sky then ORIG.Sky.Parent = nil end
-    local p = presets[id]
-    customSky = Instance.new("Sky"); customSky.Name = "CustomSkybox"
-    customSky.SkyboxBk, customSky.SkyboxDn, customSky.SkyboxFt = p.Bk, p.Dn, p.Ft
-    customSky.SkyboxLf, customSky.SkyboxRt, customSky.SkyboxUp = p.Lf, p.Rt, p.Up
+    customSky = Instance.new("Sky")
+    customSky.Name = "CustomSkybox"
+    if id == 4 then
+        local asset = formatSkyId(CFG.customSkyId)
+        if not asset then return end
+        customSky.SkyboxBk, customSky.SkyboxDn, customSky.SkyboxFt = asset, asset, asset
+        customSky.SkyboxLf, customSky.SkyboxRt, customSky.SkyboxUp = asset, asset, asset
+    else
+        local p = presets[id]
+        if not p then return end
+        customSky.SkyboxBk, customSky.SkyboxDn, customSky.SkyboxFt = p.Bk, p.Dn, p.Ft
+        customSky.SkyboxLf, customSky.SkyboxRt, customSky.SkyboxUp = p.Lf, p.Rt, p.Up
+    end
     customSky.SunTextureId, customSky.MoonTextureId, customSky.StarCount = "", "", 0
     customSky.Parent = Lighting
 end
@@ -1430,7 +1489,37 @@ M.time = addModule({ name = string.format("Время: %.1f", Lighting.ClockTime
 })
 M.sky = addModule({ name = "Небо: Оригинал", category = "World",
     onToggle = function(on) applySky(on and (CFG.skyMode == 0 and 1 or CFG.skyMode) or 0); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]) end,
-    settings = function(parent) addSettingModeList(parent, skyModes, CFG.skyMode, function(id) applySky(id); M.sky.setDesc("Небо: " .. skyModes[id]); M.sky.setState(id ~= 0, true) end); return (#skyModes + 1) * 26 end
+    settings = function(parent)
+        addSettingModeList(parent, skyModes, CFG.skyMode, function(id)
+            applySky(id)
+            M.sky.setDesc("Небо: " .. skyModes[id])
+            M.sky.setState(id ~= 0, true)
+        end)
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(1, 0, 0, 22)
+        box.BackgroundColor3 = THEME.BG
+        box.BorderSizePixel = 0
+        box.PlaceholderText = "Свой Skybox ID (цифры)..."
+        box.PlaceholderColor3 = THEME.SubText
+        box.Text = CFG.customSkyId or ""
+        box.TextColor3 = THEME.Text
+        box.Font = Enum.Font.Gotham
+        box.TextSize = 10
+        box.ClearTextOnFocus = false
+        box.Parent = parent
+        round(box, 3)
+        stroke(box, THEME.Stroke, 1, 0.25)
+        box.FocusLost:Connect(function()
+            CFG.customSkyId = box.Text:match("%d+") or ""
+            box.Text = CFG.customSkyId
+            if CFG.customSkyId ~= "" then
+                applySky(4)
+                M.sky.setDesc("Небо: " .. skyModes[4])
+                M.sky.setState(true, true)
+            end
+        end)
+        return (#skyModes + 1) * 26 + 28
+    end
 })
 
 addModule({ name = "FPS / Ping HUD", category = "Player", defaultEnabled = true, onToggle = function(on) statsHud.Visible = on end })
@@ -1470,6 +1559,7 @@ do
     registerBind("3-е лицо", function() return CFG.CAMERA_KEY end, function(k) CFG.CAMERA_KEY = k end, function() M.cam.setDesc("3-е лицо (" .. CFG.CAMERA_KEY.Name .. ")"); updateFooter() end)
     registerBind("Телепорт", function() return CFG.TELEPORT_KEY end, function(k) CFG.TELEPORT_KEY = k end, function() M.tp.setDesc("Телепорт (" .. CFG.TELEPORT_KEY.Name .. ")"); updateFooter() end)
     registerBind("Спавн доски", function() return CFG.PALLET_KEY end, function(k) CFG.PALLET_KEY = k end, function() M.spawnPallet.setDesc("Спавн доски (" .. CFG.PALLET_KEY.Name .. ")"); updateFooter() end)
+    registerBind("Зум", function() return CFG.ZOOM_KEY end, function(k) CFG.ZOOM_KEY = k end, updateFooter)
     registerBind("Ресет", function() return CFG.RESET_KEY end, function(k) CFG.RESET_KEY = k end, function() M.reset.setDesc("Ресет (" .. CFG.RESET_KEY.Name .. ")"); updateFooter() end)
     registerBind("ESP", function() return CFG.ESP_KEY end, function(k) CFG.ESP_KEY = k end)
     registerBind("Прицел", function() return CFG.CROSSHAIR_KEY end, function(k) CFG.CROSSHAIR_KEY = k end)
@@ -1548,6 +1638,7 @@ do
             timeEnabled = M.time.getState(),
             clockTime = Lighting.ClockTime,
             skyMode = CFG.skyMode,
+            customSkyId = CFG.customSkyId,
 
             walkSpeed = CFG.wsValue, antiAfk = CFG.ANTI_AFK_ENABLED,
             antiGrab = CFG.ANTI_GRAB_ENABLED, hudVisible = statsHud.Visible, hudPosId = CFG.hudPosId,
@@ -1555,7 +1646,8 @@ do
             tpDuration = CFG.TELEPORT_DURATION,
             binds = {
                 menu = CFG.MENU_KEY.Name, cursor = CFG.CURSOR_KEY.Name, camera = CFG.CAMERA_KEY.Name, teleport = CFG.TELEPORT_KEY.Name,
-                pallet = CFG.PALLET_KEY.Name, reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name, crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
+                pallet = CFG.PALLET_KEY.Name, zoom = CFG.ZOOM_KEY.Name, reset = CFG.RESET_KEY.Name, esp = CFG.ESP_KEY.Name,
+                crosshair = CFG.CROSSHAIR_KEY.Name, fullbright = CFG.FULLBRIGHT_KEY.Name,
             },
             crosshair = {
                 enabled = chState.enabled, size = chState.size, gap = chState.gap, thick = chState.thick,
@@ -1583,7 +1675,8 @@ do
         if d.noWater ~= nil then setNoWater(d.noWater); M.water.setState(d.noWater, true) end
         if d.noFog ~= nil then setNoFog(d.noFog); M.fog.setState(d.noFog, true) end
         if d.fpsBoost ~= nil then setFpsBoost(d.fpsBoost); M.fpsBoost.setState(d.fpsBoost, true) end
-        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. skyModes[CFG.skyMode]); M.sky.setState(CFG.skyMode ~= 0, true) end
+        if d.customSkyId ~= nil then CFG.customSkyId = tostring(d.customSkyId) end
+        if d.skyMode ~= nil then applySky(d.skyMode); M.sky.setDesc("Небо: " .. (skyModes[CFG.skyMode] or "Оригинал")); M.sky.setState(d.skyMode ~= 0, true) end
         if d.clockTime ~= nil then
             Lighting.ClockTime = d.clockTime
             M.time.setDesc(string.format("Время: %.1f", d.clockTime))
@@ -1607,9 +1700,9 @@ do
             local function k(name, fb) return (name and Enum.KeyCode[name]) or fb end
             CFG.MENU_KEY = k(d.binds.menu, CFG.MENU_KEY); CFG.CURSOR_KEY = k(d.binds.cursor, CFG.CURSOR_KEY)
             CFG.CAMERA_KEY = k(d.binds.camera, CFG.CAMERA_KEY); CFG.TELEPORT_KEY = k(d.binds.teleport, CFG.TELEPORT_KEY)
-            CFG.PALLET_KEY = k(d.binds.pallet, CFG.PALLET_KEY); CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY)
-            CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY); CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY)
-            CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
+            CFG.PALLET_KEY = k(d.binds.pallet, CFG.PALLET_KEY); CFG.ZOOM_KEY = k(d.binds.zoom, CFG.ZOOM_KEY)
+            CFG.RESET_KEY = k(d.binds.reset, CFG.RESET_KEY); CFG.ESP_KEY = k(d.binds.esp, CFG.ESP_KEY)
+            CFG.CROSSHAIR_KEY = k(d.binds.crosshair, CFG.CROSSHAIR_KEY); CFG.FULLBRIGHT_KEY = k(d.binds.fullbright, CFG.FULLBRIGHT_KEY)
             M.spawnPallet.setDesc("Спавн доски (" .. CFG.PALLET_KEY.Name .. ")")
             updateFooter()
         end
@@ -1740,6 +1833,17 @@ connect(UIS.InputBegan, function(input, processed)
     elseif input.KeyCode == CFG.CURSOR_KEY then setCursor(not CFG.cursorFree)
     elseif input.KeyCode == CFG.CAMERA_KEY then switchCamera()
     elseif CFG.PALLET_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.PALLET_KEY then spawnPallet()
+    elseif CFG.ZOOM_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ZOOM_KEY then
+        if not zoomState.active then
+            zoomState.active = true
+            zoomState.targetFov = CFG.ZOOM_DEFAULT_FOV
+            zoomState.prevMinZoom = player.CameraMinZoomDistance
+            zoomState.prevMaxZoom = player.CameraMaxZoomDistance
+            local head = player.Character and player.Character:FindFirstChild("Head")
+            local dist = (workspace.CurrentCamera.CFrame.Position - (head and head.Position or workspace.CurrentCamera.CFrame.Position)).Magnitude
+            player.CameraMinZoomDistance = dist
+            player.CameraMaxZoomDistance = dist
+        end
     elseif CFG.ESP_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.ESP_KEY then M.esp.setState(not CFG.espEnabled, false)
     elseif CFG.CROSSHAIR_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.CROSSHAIR_KEY then chState.enabled = not chState.enabled; syncEditorUI()
     elseif CFG.FULLBRIGHT_KEY ~= Enum.KeyCode.Unknown and input.KeyCode == CFG.FULLBRIGHT_KEY then M.fb.setState(not CFG.fullbrightEnabled)
