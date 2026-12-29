@@ -157,6 +157,7 @@ local function buildNavIcon(parent, catName, initialColor)
     root.Position = UDim2.fromScale(0.5, 0.5)
     root.Size = UDim2.fromOffset(16, 16)
     root.BackgroundTransparency = 1
+    root.ZIndex = 5
     root.Parent = parent
 
     local fills, strokes = {}, {}
@@ -169,6 +170,7 @@ local function buildNavIcon(parent, catName, initialColor)
         f.BorderSizePixel = 0
         f.BackgroundColor3 = initialColor
         f.BackgroundTransparency = fill and 0 or 1
+        f.ZIndex = 5
         f.Parent = root
         if r and r > 0 then round(f, r) end
         if fill then table.insert(fills, f) end
@@ -227,7 +229,7 @@ local function buildNavIcon(parent, catName, initialColor)
         centerCut.Position = UDim2.fromOffset(8, 8)
         centerCut.BackgroundColor3 = THEME.Card
         centerCut.BorderSizePixel = 0
-        centerCut.ZIndex = 2
+        centerCut.ZIndex = 6
         centerCut.Parent = root
         round(centerCut, 99)
         local dot = Instance.new("Frame")
@@ -236,15 +238,20 @@ local function buildNavIcon(parent, catName, initialColor)
         dot.Position = UDim2.fromScale(0.5, 0.5)
         dot.BackgroundColor3 = initialColor
         dot.BorderSizePixel = 0
-        dot.ZIndex = 3
+        dot.ZIndex = 7
         dot.Parent = centerCut
         round(dot, 99)
         table.insert(fills, dot)
     end
 
-    return function(color)
-        for _, f in ipairs(fills) do f.BackgroundColor3 = color end
-        for _, s in ipairs(strokes) do s.Color = color end
+    return function(color, instant)
+        if instant then
+            for _, f in ipairs(fills) do f.BackgroundColor3 = color end
+            for _, s in ipairs(strokes) do s.Color = color end
+        else
+            for _, f in ipairs(fills) do tween(f, 0.16, { BackgroundColor3 = color }) end
+            for _, s in ipairs(strokes) do tween(s, 0.16, { Color = color }) end
+        end
     end
 end
 
@@ -273,10 +280,15 @@ local statsHud = Instance.new("Frame")
 local hudPosNames = { [0] = "Справа сверху", [1] = "Слева сверху", [2] = "Справа снизу", [3] = "Слева снизу" }
 local function setHudPosition(id)
     CFG.hudPosId = id
-    if id == 0 then statsHud.AnchorPoint = Vector2.new(1, 0); statsHud.Position = UDim2.new(1, -14, 0, 12)
-    elseif id == 1 then statsHud.AnchorPoint = Vector2.new(0, 0); statsHud.Position = UDim2.new(0, 14, 0, 12)
-    elseif id == 2 then statsHud.AnchorPoint = Vector2.new(1, 1); statsHud.Position = UDim2.new(1, -14, 1, -14)
-    elseif id == 3 then statsHud.AnchorPoint = Vector2.new(0, 1); statsHud.Position = UDim2.new(0, 14, 1, -14) end
+    local anchor, pos
+    if id == 0 then anchor = Vector2.new(1, 0); pos = UDim2.new(1, -14, 0, 12)
+    elseif id == 1 then anchor = Vector2.new(0, 0); pos = UDim2.new(0, 14, 0, 12)
+    elseif id == 2 then anchor = Vector2.new(1, 1); pos = UDim2.new(1, -14, 1, -14)
+    elseif id == 3 then anchor = Vector2.new(0, 1); pos = UDim2.new(0, 14, 1, -14) end
+    if anchor then
+        statsHud.AnchorPoint = anchor
+        tween(statsHud, 0.18, { Position = pos })
+    end
 end
 
 do
@@ -294,7 +306,7 @@ do
     statsDot.Size = UDim2.fromOffset(5, 5); statsDot.Position = UDim2.fromOffset(8, 9)
     statsDot.BackgroundColor3 = THEME.Accent; statsDot.BorderSizePixel = 0; statsDot.Parent = statsHud
     round(statsDot, 5)
-    onThemeChange(function() statsDot.BackgroundColor3 = THEME.Accent end)
+    onThemeChange(function() tween(statsDot, 0.18, { BackgroundColor3 = THEME.Accent }) end)
 
     local statsLabel = Instance.new("TextLabel")
     statsLabel.Size = UDim2.new(1, -20, 1, 0); statsLabel.Position = UDim2.fromOffset(18, 0)
@@ -449,11 +461,15 @@ do
     logoText.Size = UDim2.fromScale(1, 1); logoText.BackgroundTransparency = 1
     logoText.Text = "E"; logoText.TextColor3 = THEME.Accent
     logoText.Font = Enum.Font.GothamBlack; logoText.TextSize = 16; logoText.Parent = logoBadge
-    onThemeChange(function() logoText.TextColor3 = THEME.Accent; logoStroke.Color = THEME.Accent end)
+    onThemeChange(function()
+        tween(logoText, 0.18, { TextColor3 = THEME.Accent })
+        tween(logoStroke, 0.18, { Color = THEME.Accent })
+    end)
 
     navList.Size = UDim2.new(1, 0, 1, -86); navList.Position = UDim2.fromOffset(0, 46)
     navList.BackgroundTransparency = 1; navList.BorderSizePixel = 0; navList.ScrollBarThickness = 0
-    navList.AutomaticCanvasSize = Enum.AutomaticSize.Y; navList.CanvasSize = UDim2.new(0, 0, 0, 0); navList.Parent = sidebar
+    navList.AutomaticCanvasSize = Enum.AutomaticSize.Y; navList.CanvasSize = UDim2.new(0, 0, 0, 0)
+    navList.ZIndex = 2; navList.Parent = sidebar
     local navLayout = Instance.new("UIListLayout")
     navLayout.Padding = UDim.new(0, 4); navLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     navLayout.SortOrder = Enum.SortOrder.LayoutOrder; navLayout.Parent = navList
@@ -504,6 +520,8 @@ do
     closeTopBtn.BackgroundColor3 = THEME.BG; closeTopBtn.BorderSizePixel = 0; closeTopBtn.Text = "×"
     closeTopBtn.TextColor3 = THEME.SubText; closeTopBtn.Font = Enum.Font.GothamBold; closeTopBtn.TextSize = 14
     closeTopBtn.AutoButtonColor = false; closeTopBtn.Parent = topBar; round(closeTopBtn, 5); stroke(closeTopBtn, THEME.Stroke, 1, 0.1)
+    closeTopBtn.MouseEnter:Connect(function() tween(closeTopBtn, 0.14, {BackgroundColor3 = Color3.fromRGB(165, 42, 58), TextColor3 = THEME.Text}) end)
+    closeTopBtn.MouseLeave:Connect(function() tween(closeTopBtn, 0.14, {BackgroundColor3 = THEME.BG, TextColor3 = THEME.SubText}) end)
 end
 
 -- MODULE GRID
@@ -513,7 +531,7 @@ do
     content.BackgroundTransparency = 1; content.BorderSizePixel = 0; content.ScrollBarThickness = 2
     content.ScrollBarImageColor3 = THEME.Accent; content.AutomaticCanvasSize = Enum.AutomaticSize.Y
     content.CanvasSize = UDim2.new(0, 0, 0, 0); content.Parent = holder
-    onThemeChange(function() content.ScrollBarImageColor3 = THEME.Accent end)
+    onThemeChange(function() tween(content, 0.18, { ScrollBarImageColor3 = THEME.Accent }) end)
 
     local grid = Instance.new("UIGridLayout")
     grid.CellSize = UDim2.new(0.5, -4, 0, 26); grid.CellPadding = UDim2.fromOffset(8, 5)
@@ -537,8 +555,7 @@ local function syncEditorUI()
     for _, fn in ipairs(chSliderSetters) do fn() end
     for i, s in ipairs(chColorStrokes) do
         local isAct = (CH_PALETTE[i] == chState.color)
-        s.Color = isAct and THEME.Accent or THEME.Stroke
-        s.Thickness = isAct and 2 or 1
+        tween(s, 0.14, { Color = isAct and THEME.Accent or THEME.Stroke, Thickness = isAct and 2 or 1 })
     end
     updateAllCrosshairs()
 end
@@ -608,10 +625,14 @@ do
     }
     for _, p in ipairs(rivalsPresets) do
         local b = Instance.new("TextButton")
-        b.BackgroundColor3 = p.reset and Color3.fromRGB(48, 26, 28) or THEME.Card; b.BorderSizePixel = 0
+        local baseCol = p.reset and Color3.fromRGB(48, 26, 28) or THEME.Card
+        local hoverCol = p.reset and Color3.fromRGB(72, 34, 38) or Color3.fromRGB(30, 30, 34)
+        b.BackgroundColor3 = baseCol; b.BorderSizePixel = 0
         b.Text = p.name; b.TextColor3 = p.reset and Color3.fromRGB(255, 165, 175) or THEME.Text
         b.Font = Enum.Font.GothamBold; b.TextSize = 10; b.AutoButtonColor = false; b.Parent = presetGrid
         round(b, 3); stroke(b, p.reset and Color3.fromRGB(120, 48, 56) or THEME.Stroke, 1, 0.2)
+        b.MouseEnter:Connect(function() tween(b, 0.12, { BackgroundColor3 = hoverCol }) end)
+        b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundColor3 = baseCol }) end)
         b.Activated:Connect(function()
             if p.reset then
                 chState.color = CH_PALETTE[1]; chState.alpha = 0; chState.outline = true
@@ -633,7 +654,7 @@ do
     chRight.ScrollBarThickness = 2; chRight.ScrollBarImageColor3 = THEME.Accent
     chRight.AutomaticCanvasSize = Enum.AutomaticSize.Y; chRight.CanvasSize = UDim2.new(0, 0, 0, 0)
     chRight.Parent = chEditor; round(chRight, 5); stroke(chRight, THEME.Stroke, 1, 0.1)
-    onThemeChange(function() chRight.ScrollBarImageColor3 = THEME.Accent end)
+    onThemeChange(function() tween(chRight, 0.18, { ScrollBarImageColor3 = THEME.Accent }) end)
 
     local pad = Instance.new("UIPadding")
     pad.PaddingTop = UDim.new(0, 7); pad.PaddingBottom = UDim.new(0, 7); pad.PaddingLeft = UDim.new(0, 7); pad.PaddingRight = UDim.new(0, 7); pad.Parent = chRight
@@ -651,10 +672,14 @@ do
         lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = THEME.Text
         lbl.Font = Enum.Font.Gotham; lbl.TextSize = 11; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
         local function sync()
-            local on = getFn(); box.BackgroundColor3 = on and THEME.Accent or THEME.BG
-            bs.Color = on and THEME.Accent or THEME.Stroke; check.Text = on and "✓" or ""
+            local on = getFn()
+            tween(box, 0.14, { BackgroundColor3 = on and THEME.Accent or THEME.BG })
+            tween(bs, 0.14, { Color = on and THEME.Accent or THEME.Stroke })
+            check.Text = on and "✓" or ""
         end
         sync(); table.insert(chToggleSetters, sync); onThemeChange(sync)
+        row.MouseEnter:Connect(function() tween(row, 0.12, { BackgroundColor3 = Color3.fromRGB(27, 27, 31) }) end)
+        row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundColor3 = THEME.Card }) end)
         row.Activated:Connect(function() setFn(not getFn()); sync(); updateAllCrosshairs() end)
     end
 
@@ -667,7 +692,7 @@ do
         local hit = Instance.new("TextButton"); hit.Size = UDim2.fromScale(1, 1); hit.BackgroundTransparency = 1; hit.Text = ""; hit.ZIndex = 4; hit.Parent = frame
         local function sync()
             local v = math.clamp(getFn(), minVal, maxVal); local t = (v - minVal) / (maxVal - minVal)
-            fill.BackgroundColor3 = THEME.Accent; fill.Size = UDim2.fromScale(t, 1)
+            tween(fill, 0.1, { BackgroundColor3 = THEME.Accent, Size = UDim2.fromScale(t, 1) })
             lbl.Text = labelText .. ": " .. (step < 1 and string.format("%.2f", v) or tostring(v))
             lbl.TextColor3 = (t > 0.45) and Color3.fromRGB(16, 16, 18) or THEME.Text
         end
@@ -745,8 +770,11 @@ do
     cfgAutoStroke = stroke(cfgAutoBtn, THEME.Stroke, 1, 0.2)
 
     onThemeChange(function()
-        cfgSaveBtn.BackgroundColor3 = THEME.Accent
-        if CFG.autoloadEnabled then cfgAutoBtn.BackgroundColor3 = THEME.Accent; cfgAutoStroke.Color = THEME.Accent end
+        tween(cfgSaveBtn, 0.18, { BackgroundColor3 = THEME.Accent })
+        if CFG.autoloadEnabled then
+            tween(cfgAutoBtn, 0.18, { BackgroundColor3 = THEME.Accent })
+            tween(cfgAutoStroke, 0.18, { Color = THEME.Accent })
+        end
     end)
 
     cfgStatus.Size = UDim2.new(1, 0, 0, 16); cfgStatus.Position = UDim2.fromOffset(2, 42)
@@ -760,14 +788,14 @@ do
     cfgList.CanvasSize = UDim2.new(0, 0, 0, 0); cfgList.Parent = cfgPage; round(cfgList, 5); stroke(cfgList, THEME.Stroke, 1, 0.1)
     local lp = Instance.new("UIPadding"); lp.PaddingTop = UDim.new(0, 6); lp.PaddingBottom = UDim.new(0, 6); lp.PaddingLeft = UDim.new(0, 6); lp.PaddingRight = UDim.new(0, 6); lp.Parent = cfgList
     local ll = Instance.new("UIListLayout"); ll.Padding = UDim.new(0, 4); ll.SortOrder = Enum.SortOrder.LayoutOrder; ll.Parent = cfgList
-    onThemeChange(function() cfgList.ScrollBarImageColor3 = THEME.Accent end)
+    onThemeChange(function() tween(cfgList, 0.18, { ScrollBarImageColor3 = THEME.Accent }) end)
 end
 
 -- BOTTOM STATUS BAR
 local footer = Instance.new("TextLabel")
 local function updateFooter()
     footer.Text = string.format(
-        "Extazy v2.6 | %s меню • %s курсор • %s камера • %s тп • %s доска • %s зум • %s ресет",
+        "Extazy v2.8 | %s меню • %s курсор • %s камера • %s тп • %s доска • %s зум • %s ресет",
         CFG.MENU_KEY.Name, CFG.CURSOR_KEY.Name, CFG.CAMERA_KEY.Name, CFG.TELEPORT_KEY.Name, CFG.PALLET_KEY.Name, CFG.ZOOM_KEY.Name, CFG.RESET_KEY.Name
     )
 end
@@ -786,9 +814,26 @@ end
 
 -- FLOATING SETTINGS PANEL
 local settingsPanel = Instance.new("Frame")
+local setMotionScale = Instance.new("UIScale")
+setMotionScale.Scale = 1
+setMotionScale.Parent = settingsPanel
 local setTitle = Instance.new("TextLabel")
 local setBody = Instance.new("ScrollingFrame")
-local function closeSettingsPanel() settingsPanel.Visible = false end
+local settingsOpenToken = 0
+
+local function closeSettingsPanel()
+    if not settingsPanel.Visible then return end
+    settingsOpenToken += 1
+    local tok = settingsOpenToken
+    tween(setMotionScale, 0.13, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    task.delay(0.13, function()
+        if settingsOpenToken == tok then
+            settingsPanel.Visible = false
+            setMotionScale.Scale = 1
+        end
+    end)
+end
+
 local makeDraggable
 do
     makeDraggable = function(dragHandle, targetFrame)
@@ -840,7 +885,10 @@ do
     setBody.BackgroundTransparency = 1; setBody.BorderSizePixel = 0; setBody.ScrollBarThickness = 2
     setBody.ScrollBarImageColor3 = THEME.Accent; setBody.AutomaticCanvasSize = Enum.AutomaticSize.Y
     setBody.CanvasSize = UDim2.new(0, 0, 0, 0); setBody.Parent = settingsPanel
-    onThemeChange(function() setTitle.TextColor3 = THEME.Accent; setBody.ScrollBarImageColor3 = THEME.Accent end)
+    onThemeChange(function()
+        tween(setTitle, 0.18, { TextColor3 = THEME.Accent })
+        tween(setBody, 0.18, { ScrollBarImageColor3 = THEME.Accent })
+    end)
     local lay = Instance.new("UIListLayout"); lay.Padding = UDim.new(0, 4); lay.SortOrder = Enum.SortOrder.LayoutOrder; lay.Parent = setBody
 
     makeDraggable(topBar, holder)
@@ -849,12 +897,15 @@ end
 
 -- SETTINGS BUILDERS
 local function openSettingsFor(moduleName, buildFn)
+    settingsOpenToken += 1
     for _, child in ipairs(setBody:GetChildren()) do if not child:IsA("UIListLayout") then child:Destroy() end end
     setTitle.Text = moduleName
     local totalHeight = buildFn(setBody) or 100
     settingsPanel.Size = UDim2.fromOffset(216, math.clamp(totalHeight + 42, 74, 330))
     settingsPanel.Position = UDim2.new(holder.Position.X.Scale, holder.Position.X.Offset - 318 - 224, holder.Position.Y.Scale, holder.Position.Y.Offset)
     settingsPanel.Visible = true
+    setMotionScale.Scale = 0.94
+    tween(setMotionScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 end
 
 local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, step, onChange)
@@ -864,10 +915,14 @@ local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, s
     local fill = Instance.new("Frame"); fill.BackgroundColor3 = THEME.Accent; fill.BorderSizePixel = 0; fill.Size = UDim2.fromScale(0, 1); fill.Parent = frame; round(fill, 3)
     local textLbl = Instance.new("TextLabel"); textLbl.Size = UDim2.fromScale(1, 1); textLbl.BackgroundTransparency = 1; textLbl.Font = Enum.Font.GothamBold; textLbl.TextSize = 10; textLbl.ZIndex = 3; textLbl.Parent = frame
     local hit = Instance.new("TextButton"); hit.Size = UDim2.fromScale(1, 1); hit.BackgroundTransparency = 1; hit.Text = ""; hit.ZIndex = 4; hit.Parent = frame
-    local function update(v)
+    local function update(v, instant)
         local snapped = math.clamp(math.floor((v - minVal) / step + 0.5) * step + minVal, minVal, maxVal)
         local t = (snapped - minVal) / (maxVal - minVal)
-        fill.Size = UDim2.fromScale(t, 1)
+        if instant then
+            fill.Size = UDim2.fromScale(t, 1)
+        else
+            tween(fill, 0.08, { Size = UDim2.fromScale(t, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        end
         textLbl.Text = labelText .. ": " .. (step < 1 and string.format("%.2f", snapped) or tostring(snapped))
         textLbl.TextColor3 = (t > 0.45) and Color3.fromRGB(16, 16, 18) or THEME.Text
         onChange(snapped)
@@ -887,7 +942,7 @@ local function addSettingSlider(parent, labelText, minVal, maxVal, currentVal, s
     connect(UIS.InputEnded, function(input)
         if (drag == "mouse" and input.UserInputType == Enum.UserInputType.MouseButton1) or input == drag then drag = nil end
     end)
-    update(currentVal)
+    update(currentVal, true)
 end
 
 local function addSettingModeList(parent, items, selectedId, onSelect)
@@ -899,13 +954,21 @@ local function addSettingModeList(parent, items, selectedId, onSelect)
         b.Font = Enum.Font.GothamSemibold; b.TextSize = 10; b.AutoButtonColor = false; b.Parent = parent
         round(b, 3); local s = stroke(b, (i == selectedId) and THEME.Accent or THEME.Stroke, 1, 0.25)
         buttons[i] = {btn = b, stroke = s}
+        b.MouseEnter:Connect(function()
+            if selectedId ~= i then tween(b, 0.12, { BackgroundColor3 = Color3.fromRGB(28, 28, 32) }) end
+        end)
+        b.MouseLeave:Connect(function()
+            if selectedId ~= i then tween(b, 0.12, { BackgroundColor3 = THEME.Card }) end
+        end)
         b.Activated:Connect(function()
             selectedId = i
             for id, data in pairs(buttons) do
                 local act = (id == selectedId)
-                data.btn.BackgroundColor3 = act and THEME.Accent or THEME.Card
-                data.btn.TextColor3 = act and Color3.fromRGB(14, 14, 16) or THEME.Text
-                data.stroke.Color = act and THEME.Accent or THEME.Stroke
+                tween(data.btn, 0.14, {
+                    BackgroundColor3 = act and THEME.Accent or THEME.Card,
+                    TextColor3 = act and Color3.fromRGB(14, 14, 16) or THEME.Text,
+                })
+                tween(data.stroke, 0.14, { Color = act and THEME.Accent or THEME.Stroke })
             end
             onSelect(i)
         end)
@@ -980,17 +1043,42 @@ connect(UIS.InputEnded, function(input)
     end
 end)
 
+-- 3RD PERSON (RECOCNANCE STYLE: always zoomed out & character visible even after rotating on R)
 local switchCameraCallback
 local function switchCamera()
     CFG.thirdPerson = not CFG.thirdPerson
     if CFG.thirdPerson then
         player.CameraMode = Enum.CameraMode.Classic
-        player.CameraMinZoomDistance, player.CameraMaxZoomDistance = CFG.THIRD_PERSON_DISTANCE, CFG.THIRD_PERSON_DISTANCE
+        player.CameraMinZoomDistance = CFG.THIRD_PERSON_DISTANCE
+        player.CameraMaxZoomDistance = CFG.THIRD_PERSON_DISTANCE
     else
-        player.CameraMinZoomDistance, player.CameraMaxZoomDistance, player.CameraMode = ORIG.CameraMinZoom, ORIG.CameraMaxZoom, ORIG.CameraMode
+        player.CameraMinZoomDistance = ORIG.CameraMinZoom
+        player.CameraMaxZoomDistance = ORIG.CameraMaxZoom
+        player.CameraMode = ORIG.CameraMode
     end
     if switchCameraCallback then switchCameraCallback(CFG.thirdPerson) end
 end
+
+connect(RunService.RenderStepped, function()
+    if not CFG.thirdPerson then return end
+    if player.CameraMode ~= Enum.CameraMode.Classic then
+        player.CameraMode = Enum.CameraMode.Classic
+    end
+    if not zoomState.active then
+        player.CameraMinZoomDistance = CFG.THIRD_PERSON_DISTANCE
+        player.CameraMaxZoomDistance = CFG.THIRD_PERSON_DISTANCE
+    end
+    local char = player.Character
+    if char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("Decal") then
+                if part.LocalTransparencyModifier ~= 0 then
+                    part.LocalTransparencyModifier = 0
+                end
+            end
+        end
+    end
+end)
 
 local function setFullbright(on)
     CFG.fullbrightEnabled = on
@@ -1098,7 +1186,7 @@ connect(Players.PlayerAdded, function(p)
     end
 end)
 
--- CUSTOM GRAB LINE
+-- CUSTOM GRAB LINE (FIXED)
 local lineNames = {
     [0] = "Оригинал", [1] = "Цепи", [2] = "Верёвка", [3] = "Лазер (Красный)",
     [4] = "Молния (Голубая)", [5] = "Неон (Жёлтый)", [6] = "Неон (Фиол.)", [7] = "Невидимая",
@@ -1116,33 +1204,50 @@ do
     }
     local savedBeams = setmetatable({}, { __mode = "k" })
     local lineConn = nil
+    local descConn = nil
+
+    local function styleSingleBeam(obj, mode)
+        if not obj or not obj:IsA("Beam") then return end
+        if not savedBeams[obj] then
+            savedBeams[obj] = {
+                Enabled = obj.Enabled, Texture = obj.Texture, TextureLength = obj.TextureLength,
+                TextureMode = obj.TextureMode, TextureSpeed = obj.TextureSpeed,
+                Width0 = obj.Width0, Width1 = obj.Width1, Color = obj.Color,
+                LightEmission = obj.LightEmission, Transparency = obj.Transparency,
+                FaceCamera = obj.FaceCamera, Segments = obj.Segments,
+            }
+        end
+        local p = LINE_PRESETS[mode]
+        if not p then return end
+        if p.Hide then
+            obj.Enabled = false
+        else
+            obj.Enabled = true
+            obj.FaceCamera = true
+            obj.Segments = 10
+            obj.Texture = p.Texture
+            obj.TextureLength = p.TextureLength
+            obj.TextureMode = Enum.TextureMode.Wrap
+            obj.TextureSpeed = p.Speed or 0
+            obj.Width0 = p.Width
+            obj.Width1 = p.Width
+            obj.Color = ColorSequence.new(p.Color)
+            obj.LightEmission = p.LightEmission
+            obj.Transparency = NumberSequence.new(p.Transparency)
+        end
+    end
 
     local function scanAndStyle(mode)
-        local containers = { workspace:FindFirstChild("GrabParts"), player.Character }
-        for _, container in ipairs(containers) do
-            if container then
-                for _, obj in ipairs(container:GetDescendants()) do
-                    if obj:IsA("Beam") then
-                        if not savedBeams[obj] then
-                            savedBeams[obj] = {
-                                Enabled = obj.Enabled, Texture = obj.Texture, TextureLength = obj.TextureLength,
-                                TextureMode = obj.TextureMode, TextureSpeed = obj.TextureSpeed,
-                                Width0 = obj.Width0, Width1 = obj.Width1, Color = obj.Color,
-                                LightEmission = obj.LightEmission, Transparency = obj.Transparency,
-                            }
-                        end
-                        local p = LINE_PRESETS[mode]
-                        if p then
-                            if p.Hide then obj.Enabled = false
-                            else
-                                obj.Enabled = true; obj.Texture = p.Texture; obj.TextureLength = p.TextureLength
-                                obj.TextureMode = Enum.TextureMode.Wrap; obj.TextureSpeed = p.Speed or 0
-                                obj.Width0 = p.Width; obj.Width1 = p.Width; obj.Color = ColorSequence.new(p.Color)
-                                obj.LightEmission = p.LightEmission; obj.Transparency = NumberSequence.new(p.Transparency)
-                            end
-                        end
-                    end
-                end
+        local grabParts = workspace:FindFirstChild("GrabParts")
+        if grabParts then
+            for _, obj in ipairs(grabParts:GetDescendants()) do
+                styleSingleBeam(obj, mode)
+            end
+        end
+        local char = player.Character
+        if char then
+            for _, obj in ipairs(char:GetDescendants()) do
+                styleSingleBeam(obj, mode)
             end
         end
     end
@@ -1150,18 +1255,30 @@ do
     applyLineMode = function(mode)
         CFG.lineMode = mode
         if lineConn then lineConn:Disconnect(); lineConn = nil end
+        if descConn then descConn:Disconnect(); descConn = nil end
         for beam, orig in pairs(savedBeams) do
             if beam and beam.Parent then
                 beam.Enabled = orig.Enabled; beam.Texture = orig.Texture; beam.TextureLength = orig.TextureLength
                 beam.TextureMode = orig.TextureMode; beam.TextureSpeed = orig.TextureSpeed
                 beam.Width0 = orig.Width0; beam.Width1 = orig.Width1; beam.Color = orig.Color
                 beam.LightEmission = orig.LightEmission; beam.Transparency = orig.Transparency
+                beam.FaceCamera = orig.FaceCamera; beam.Segments = orig.Segments
             end
         end
         table.clear(savedBeams)
         if mode == 0 then return end
         scanAndStyle(mode)
-        lineConn = RunService.Heartbeat:Connect(function() if CFG.lineMode ~= 0 then scanAndStyle(CFG.lineMode) end end)
+        descConn = workspace.DescendantAdded:Connect(function(obj)
+            if CFG.lineMode ~= 0 and obj:IsA("Beam") then
+                local gp = workspace:FindFirstChild("GrabParts")
+                if (gp and obj:IsDescendantOf(gp)) or (player.Character and obj:IsDescendantOf(player.Character)) then
+                    styleSingleBeam(obj, CFG.lineMode)
+                end
+            end
+        end)
+        lineConn = RunService.Heartbeat:Connect(function()
+            if CFG.lineMode ~= 0 then scanAndStyle(CFG.lineMode) end
+        end)
     end
 end
 
@@ -1349,7 +1466,7 @@ end
 connect(player.Idled, function() if CFG.ANTI_AFK_ENABLED then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)
 
 -- ============================================================
--- MODULE & CATEGORY SYSTEM
+-- MODULE & CATEGORY SYSTEM (WITH FIXED SLIDING INDICATOR)
 -- ============================================================
 local navButtons, modules = {}, {}
 local refreshConfigList
@@ -1372,43 +1489,105 @@ do
         Binds = "Назначение горячих клавиш", Themes = "Цветовые акценты Extazy",
         Configs = "Сохранение, загрузка и автозагрузка", Settings = "Прозрачность, масштаб и сброс",
     }
-    local function refreshNav()
-        tabTitle.Text = CFG.activeCategory; tabSub.Text = categorySubs[CFG.activeCategory] or ""
-        for name, data in pairs(navButtons) do
-            local isAct = (name == CFG.activeCategory)
-            data.indicator.Visible = isAct; data.indicator.BackgroundColor3 = THEME.Accent
-            tween(data.btn, 0.14, { BackgroundColor3 = isAct and THEME.Card or THEME.Sidebar, BackgroundTransparency = isAct and 0 or 1 })
-            data.setIconColor(isAct and THEME.Accent or THEME.SubText)
-            data.stroke.Color = isAct and THEME.Accent or THEME.Stroke; data.stroke.Transparency = isAct and 0.4 or 1
+
+    local navIndicator = Instance.new("Frame")
+    navIndicator.Name = "SlidingNavIndicator"
+    navIndicator.Size = UDim2.fromOffset(3, 18)
+    navIndicator.Position = UDim2.fromOffset(0, 54)
+    navIndicator.BackgroundColor3 = THEME.Accent
+    navIndicator.BorderSizePixel = 0
+    navIndicator.ZIndex = 6
+    navIndicator.Parent = sidebar
+    round(navIndicator, 2)
+
+    local navPill = Instance.new("Frame")
+    navPill.Name = "SlidingNavPill"
+    navPill.Size = UDim2.fromOffset(34, 28)
+    navPill.Position = UDim2.fromOffset(9, 49)
+    navPill.BackgroundColor3 = THEME.Card
+    navPill.BackgroundTransparency = 0.15
+    navPill.BorderSizePixel = 0
+    navPill.ZIndex = 1
+    navPill.Parent = sidebar
+    round(navPill, 6)
+    local navPillStroke = stroke(navPill, THEME.Accent, 1, 0.35)
+
+    local function moveIndicatorTo(catName, instant)
+        local data = navButtons[catName]
+        if not data then return end
+        local idx = data.index
+        local targetY = (idx - 1) * 38
+        local indPos = UDim2.fromOffset(0, 46 + targetY + 8)
+        local pillPos = UDim2.fromOffset(9, 46 + targetY + 3)
+        if instant then
+            navIndicator.Position = indPos
+            navPill.Position = pillPos
+            navIndicator.BackgroundColor3 = THEME.Accent
+            navPillStroke.Color = THEME.Accent
+        else
+            tween(navIndicator, 0.19, { Position = indPos, BackgroundColor3 = THEME.Accent }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+            tween(navPill, 0.19, { Position = pillPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+            tween(navPillStroke, 0.19, { Color = THEME.Accent })
         end
     end
-    onThemeChange(refreshNav)
-    for _, cat in ipairs(categories) do
-        local wrap = Instance.new("Frame"); wrap.Size = UDim2.new(1, 0, 0, 34); wrap.BackgroundTransparency = 1; wrap.Parent = navList
-        local ind = Instance.new("Frame"); ind.Size = UDim2.fromOffset(3, 18); ind.Position = UDim2.new(0, 0, 0.5, -9)
-        ind.BackgroundColor3 = THEME.Accent; ind.BorderSizePixel = 0; ind.Visible = (cat == CFG.activeCategory); ind.Parent = wrap; round(ind, 2)
-        local b = Instance.new("TextButton"); b.Size = UDim2.fromOffset(34, 28); b.Position = UDim2.new(0.5, -17, 0.5, -14)
-        b.BackgroundColor3 = (cat == CFG.activeCategory) and THEME.Card or THEME.Sidebar
-        b.BackgroundTransparency = (cat == CFG.activeCategory) and 0 or 1
-        b.BorderSizePixel = 0; b.Text = ""; b.AutoButtonColor = false; b.Parent = wrap; round(b, 6)
-        local bs = stroke(b, (cat == CFG.activeCategory) and THEME.Accent or THEME.Stroke, 1, (cat == CFG.activeCategory) and 0.4 or 1)
+
+    local function refreshNav(instant)
+        tabTitle.Text = CFG.activeCategory
+        tabSub.Text = categorySubs[CFG.activeCategory] or ""
+        moveIndicatorTo(CFG.activeCategory, instant)
+        for name, data in pairs(navButtons) do
+            local isAct = (name == CFG.activeCategory)
+            data.setIconColor(isAct and THEME.Accent or THEME.SubText, instant)
+        end
+    end
+    onThemeChange(function() refreshNav(false) end)
+
+    for idx, cat in ipairs(categories) do
+        local wrap = Instance.new("Frame")
+        wrap.Size = UDim2.new(1, 0, 0, 34)
+        wrap.BackgroundTransparency = 1
+        wrap.LayoutOrder = idx
+        wrap.ZIndex = 3
+        wrap.Parent = navList
+
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.fromOffset(34, 28)
+        b.Position = UDim2.new(0.5, -17, 0.5, -14)
+        b.BackgroundColor3 = THEME.Card
+        b.BackgroundTransparency = 1
+        b.BorderSizePixel = 0
+        b.Text = ""
+        b.AutoButtonColor = false
+        b.ZIndex = 4
+        b.Parent = wrap
+        round(b, 6)
+
         local setIconColor = buildNavIcon(b, cat, (cat == CFG.activeCategory) and THEME.Accent or THEME.SubText)
 
         b.MouseEnter:Connect(function()
             if CFG.activeCategory ~= cat then
-                tween(b, 0.12, { BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.35 })
-                setIconColor(THEME.Text)
+                tween(b, 0.13, { BackgroundTransparency = 0.55 })
+                setIconColor(THEME.Text, false)
             end
         end)
         b.MouseLeave:Connect(function()
             if CFG.activeCategory ~= cat then
-                tween(b, 0.12, { BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 1 })
-                setIconColor(THEME.SubText)
+                tween(b, 0.13, { BackgroundTransparency = 1 })
+                setIconColor(THEME.SubText, false)
             end
         end)
-        navButtons[cat] = { btn = b, indicator = ind, stroke = bs, setIconColor = setIconColor }
-        b.Activated:Connect(function() CFG.activeCategory = cat; searchBox.Text = ""; refreshNav(); refreshModules() end)
+
+        navButtons[cat] = { btn = b, index = idx, setIconColor = setIconColor }
+        b.Activated:Connect(function()
+            if CFG.activeCategory == cat then return end
+            CFG.activeCategory = cat
+            searchBox.Text = ""
+            tween(b, 0.1, { BackgroundTransparency = 1 })
+            refreshNav(false)
+            refreshModules()
+        end)
     end
+    refreshNav(true)
 end
 searchBox:GetPropertyChangedSignal("Text"):Connect(refreshModules)
 
@@ -1426,15 +1605,36 @@ local function addModule(opts)
     nameLbl.Position = UDim2.fromOffset(25, 0); nameLbl.BackgroundTransparency = 1; nameLbl.Text = opts.name
     nameLbl.TextColor3 = THEME.Text; nameLbl.Font = Enum.Font.Gotham; nameLbl.TextSize = 11
     nameLbl.TextXAlignment = Enum.TextXAlignment.Left; nameLbl.TextTruncate = Enum.TextTruncate.AtEnd; nameLbl.Parent = card
+
     local function setState(on, skipCallback)
-        enabled = on; box.BackgroundColor3 = on and THEME.Accent or THEME.BG; boxStroke.Color = on and THEME.Accent or THEME.Stroke
-        check.Text = on and "✓" or ""; s.Color = on and THEME.Accent or THEME.Stroke; s.Transparency = on and 0.25 or 0.15
+        enabled = on
+        tween(box, 0.14, { BackgroundColor3 = on and THEME.Accent or THEME.BG })
+        tween(boxStroke, 0.14, { Color = on and THEME.Accent or THEME.Stroke })
+        check.Text = on and "✓" or ""
+        tween(s, 0.14, { Color = on and THEME.Accent or THEME.Stroke, Transparency = on and 0.25 or 0.15 })
         if not skipCallback and opts.onToggle then opts.onToggle(on) end
     end
-    onThemeChange(function() if enabled then box.BackgroundColor3 = THEME.Accent; boxStroke.Color = THEME.Accent; s.Color = THEME.Accent end end)
+
+    card.MouseEnter:Connect(function()
+        tween(card, 0.12, { BackgroundColor3 = Color3.fromRGB(23, 23, 27) })
+    end)
+    card.MouseLeave:Connect(function()
+        tween(card, 0.12, { BackgroundColor3 = THEME.Section })
+    end)
+
+    onThemeChange(function()
+        if enabled then
+            tween(box, 0.18, { BackgroundColor3 = THEME.Accent })
+            tween(boxStroke, 0.18, { Color = THEME.Accent })
+            tween(s, 0.18, { Color = THEME.Accent })
+        end
+    end)
+
     if opts.settings then
         local gear = Instance.new("TextButton"); gear.Size = UDim2.fromOffset(20, 20); gear.Position = UDim2.new(1, -22, 0.5, -10)
         gear.BackgroundTransparency = 1; gear.Text = "›"; gear.TextColor3 = THEME.SubText; gear.Font = Enum.Font.GothamBold; gear.TextSize = 14; gear.Parent = card
+        gear.MouseEnter:Connect(function() tween(gear, 0.12, { TextColor3 = THEME.Accent }) end)
+        gear.MouseLeave:Connect(function() tween(gear, 0.12, { TextColor3 = THEME.SubText }) end)
         gear.Activated:Connect(function() openSettingsFor(opts.name, opts.settings) end)
         card.MouseButton2Click:Connect(function() openSettingsFor(opts.name, opts.settings) end)
     end
@@ -1608,7 +1808,16 @@ local function unloadScript()
     if menuBlur then menuBlur:Destroy() end; if colorCorrection then colorCorrection:Destroy() end; if gui then gui:Destroy() end
 end
 
-addModule({ name = "Размытие фона", category = "Settings", onToggle = function(on) CFG.MENU_BLUR_ENABLED = on; menuBlur.Enabled = on and holder.Visible; menuBlur.Size = (on and holder.Visible) and 10 or 0 end })
+addModule({ name = "Размытие фона", category = "Settings", onToggle = function(on)
+    CFG.MENU_BLUR_ENABLED = on
+    if on and holder.Visible then
+        menuBlur.Enabled = true
+        tween(menuBlur, 0.18, { Size = 10 })
+    else
+        tween(menuBlur, 0.16, { Size = 0 })
+        task.delay(0.16, function() if not (CFG.MENU_BLUR_ENABLED and holder.Visible) then menuBlur.Enabled = false end end)
+    end
+end })
 addModule({ name = "Прозрачность меню", category = "Settings", settings = function(parent)
     addSettingSlider(parent, "Alpha", 0, 0.5, CFG.MENU_TRANSPARENCY, 0.05, function(v) CFG.MENU_TRANSPARENCY = v; holder.BackgroundTransparency, sidebar.BackgroundTransparency, topBar.BackgroundTransparency = v, v, v end); return 28
 end })
@@ -1717,9 +1926,11 @@ do
 
     local function updateAutoloadBtn()
         cfgAutoBtn.Text = CFG.autoloadEnabled and "Autoload: ON" or "Autoload: OFF"
-        cfgAutoBtn.BackgroundColor3 = CFG.autoloadEnabled and THEME.Accent or THEME.Card
-        cfgAutoBtn.TextColor3 = CFG.autoloadEnabled and Color3.fromRGB(14, 14, 16) or THEME.SubText
-        cfgAutoStroke.Color = CFG.autoloadEnabled and THEME.Accent or THEME.Stroke
+        tween(cfgAutoBtn, 0.14, {
+            BackgroundColor3 = CFG.autoloadEnabled and THEME.Accent or THEME.Card,
+            TextColor3 = CFG.autoloadEnabled and Color3.fromRGB(14, 14, 16) or THEME.SubText,
+        })
+        tween(cfgAutoStroke, 0.14, { Color = CFG.autoloadEnabled and THEME.Accent or THEME.Stroke })
     end
     local function saveAutoloadState()
         if not writefile then return end
@@ -1790,24 +2001,38 @@ end
 -- ============================================================
 -- MENU TOGGLE & INPUT
 -- ============================================================
+local menuToggleToken = 0
 local function setMenu(open)
     CFG.menuOpen = open
+    menuToggleToken += 1
+    local tok = menuToggleToken
     if open then
-        holder.Visible = true; motionScale.Scale = 0.97
-        tween(motionScale, 0.14, {Scale = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        holder.Visible = true
+        motionScale.Scale = 0.94
+        tween(motionScale, 0.17, { Scale = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+        if CFG.MENU_BLUR_ENABLED then
+            menuBlur.Enabled = true
+            tween(menuBlur, 0.18, { Size = 10 })
+        end
     else
-        motionScale.Scale = 1; holder.Visible = false
+        closeSettingsPanel()
+        tween(motionScale, 0.13, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        if CFG.MENU_BLUR_ENABLED then
+            tween(menuBlur, 0.14, { Size = 0 })
+        end
+        task.delay(0.14, function()
+            if menuToggleToken == tok then
+                holder.Visible = false
+                motionScale.Scale = 1
+                if not CFG.menuOpen then menuBlur.Enabled = false end
+            end
+        end)
     end
     setCursor(open)
-    menuBlur.Enabled = CFG.MENU_BLUR_ENABLED and open
-    menuBlur.Size = (CFG.MENU_BLUR_ENABLED and open) and 10 or 0
-    if not open then
-        closeSettingsPanel()
-        if waitingForBind then
-            waitingForBind.mod.setState(false, true)
-            waitingForBind.mod.setDesc(waitingForBind.label .. ": " .. waitingForBind.getKey().Name)
-            waitingForBind = nil
-        end
+    if not open and waitingForBind then
+        waitingForBind.mod.setState(false, true)
+        waitingForBind.mod.setDesc(waitingForBind.label .. ": " .. waitingForBind.getKey().Name)
+        waitingForBind = nil
     end
 end
 
